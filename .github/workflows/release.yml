@@ -14,6 +14,9 @@ on:
           - major
           - none
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -85,16 +88,6 @@ jobs:
           fetch-depth: 0
           # Configure git for Windows line endings
           autocrlf: false
-
-      - name: Install Node.js and pnpm
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 11.22.0
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -208,6 +201,8 @@ jobs:
   create-github-release:
     needs: [calculate-version, build-binaries]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       version: ${{ needs.calculate-version.outputs.version }}
       release-id: ${{ steps.create-release.outputs.id }}
@@ -290,6 +285,8 @@ jobs:
   publish-crate:
     needs: create-github-release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       publish-success: ${{ steps.publish.outputs.success }}
 
@@ -305,16 +302,6 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-
-      - name: Install Node.js and pnpm
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 11.22.0
 
       - name: Install build dependencies
         run: |
@@ -404,6 +391,8 @@ jobs:
     needs: [create-github-release, publish-crate]
     runs-on: ubuntu-latest
     if: always() && needs.publish-crate.result == 'failure'
+    permissions:
+      contents: write
 
     steps:
       - name: Delete GitHub release on publish failure
@@ -439,6 +428,7 @@ jobs:
     needs: [create-github-release, publish-crate, cleanup-on-failure]
     runs-on: ubuntu-latest
     if: always()
+    permissions: {}
 
     steps:
       - name: Report release status

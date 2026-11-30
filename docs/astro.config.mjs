@@ -18,7 +18,7 @@ const fhirpathLanguage = {
   ...fhirpathGrammar
 };
 
-// Astro 5 + Starlight configuration
+// Astro + Starlight configuration
 export default defineConfig({
   site: 'https://octofhir.github.io',
   base: '/fhirpath-rs',
@@ -51,11 +51,11 @@ export default defineConfig({
         },
         {
           label: 'Function Library',
-          autogenerate: { directory: 'functions' },
+          items: [{ autogenerate: { directory: 'functions' } }],
         },
         {
           label: 'Error Codes',
-          autogenerate: { directory: 'errors' },
+          items: [{ autogenerate: { directory: 'errors' } }],
         },
       ],
       editLink: {

@@ -324,7 +324,8 @@ async fn handle_evaluate_watch(
     context: &CliContext,
     model_provider: &Arc<EmbeddedModelProvider>,
 ) -> anyhow::Result<()> {
-    use notify_debouncer_full::{DebouncedEvent, new_debouncer, notify::RecursiveMode};
+    use notify::RecursiveMode;
+    use notify_debouncer_full::{DebounceEventResult, new_debouncer};
     use std::path::Path;
     use std::sync::mpsc::channel;
     use std::time::Duration;
@@ -366,7 +367,7 @@ async fn handle_evaluate_watch(
     let mut debouncer = new_debouncer(
         Duration::from_millis(500), // 500ms debounce
         None,
-        move |result: Result<Vec<DebouncedEvent>, Vec<notify_debouncer_full::notify::Error>>| {
+        move |result: DebounceEventResult| {
             if let Ok(events) = result {
                 for event in events {
                     if tx.send(event).is_err() {

@@ -87,7 +87,7 @@ uuid = { workspace = true, features = ["js"] }
 [dev-dependencies]
 divan = "0.1"
 pretty_assertions = "1.4.1"
-rstest = "0.28"
+rstest = "0.29"
 rust_decimal_macros = "1.40"
 tokio = { workspace = true, features = ["full"] }
 

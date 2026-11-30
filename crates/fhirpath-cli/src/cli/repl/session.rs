@@ -162,7 +162,7 @@ impl ReplSession {
                         }
                     }
                 }
-                Ok(Signal::CtrlC) => {
+                Ok(Signal::CtrlC(_)) => {
                     self.interrupt_count += 1;
                     if self.interrupt_count == 1 {
                         if self.config.color_output {
