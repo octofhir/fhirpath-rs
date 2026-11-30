@@ -1,6 +1,6 @@
 # FHIRPath Test Coverage Report
 
-Generated on: 2026-11-03
+Generated on: 2026-11-30
 Implementation: fhirpath-rs (octofhir-fhirpath)
 
 ## Executive Summary
@@ -110,5 +110,5 @@ The fhirpath-rs implementation currently passes approximately **100.0% of all FH
 
 ---
 
-*Report generated on: 2026-11-03 23:59:00*
+*Report generated on: 2026-11-30 12:03:45*
 *Command: `just test-coverage` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --min-tests 1176`*
