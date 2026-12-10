@@ -1,15 +1,14 @@
-## Unreleased
+## [0.5.12](https://github.com/octofhir/fhirpath-rs/compare/v0.5.11...v0.5.12) (2026-12-10)
+
 
 ### Bug Fixes
 
-* Order FHIR quantities by their UCUM codes.
-* Reject multi-item operands for arithmetic and ordering, and multi-item inputs for temporal conversions.
-* Enforce the signed 32-bit range in `toInteger()` and `convertsToInteger()`.
-* Return distinct projected values from `repeat()`, including any input values produced by the projection.
+* **ci:** restrict workflow token permissions ([2ac1f7b](https://github.com/octofhir/fhirpath-rs/commit/2ac1f7bbe4111bf34b05fbea54333910fae9dcd3))
+* correct FHIRPath evaluation edge cases ([02ac728](https://github.com/octofhir/fhirpath-rs/commit/02ac72865dbae0214f6d602baf95efb16bd78ab7)), closes [#204](https://github.com/octofhir/fhirpath-rs/issues/204)
+* **deps:** update Cargo dependencies and patch url ([ecf2a2d](https://github.com/octofhir/fhirpath-rs/commit/ecf2a2dcf53312564dd9d335501446d4baa0e02f))
+* **docs:** upgrade Astro and remediate npm advisories ([f8cdf1f](https://github.com/octofhir/fhirpath-rs/commit/f8cdf1ff1ec7ce1cc96b35c2e5096ac13ed16eb0))
 
-### Security
 
-* Require `serde_json` 1.0.157 or later to address RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659.
 
 ## [0.5.11](https://github.com/octofhir/fhirpath-rs/compare/v0.5.10...v0.5.11) (2026-11-20)
 
