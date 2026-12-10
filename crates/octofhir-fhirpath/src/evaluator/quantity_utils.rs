@@ -699,6 +699,43 @@ pub fn compare_quantities(
     .map(|(l, r)| l.cmp(&r)))
 }
 
+/// Order Quantity values using their codes when present, with the unit as a fallback.
+pub(crate) fn compare_quantity_values(
+    left: &FhirPathValue,
+    right: &FhirPathValue,
+) -> Option<std::cmp::Ordering> {
+    let (
+        FhirPathValue::Quantity {
+            value: left_value,
+            unit: left_unit,
+            code: left_code,
+            calendar_unit: left_calendar,
+            ..
+        },
+        FhirPathValue::Quantity {
+            value: right_value,
+            unit: right_unit,
+            code: right_code,
+            calendar_unit: right_calendar,
+            ..
+        },
+    ) = (left, right)
+    else {
+        return None;
+    };
+
+    align_quantities(
+        *left_value,
+        left_code.as_deref().or(left_unit.as_deref()),
+        *left_calendar,
+        *right_value,
+        right_code.as_deref().or(right_unit.as_deref()),
+        *right_calendar,
+        QuantityComparison::Ordering,
+    )
+    .map(|(left, right)| left.cmp(&right))
+}
+
 /// Check if two quantities are equivalent (FHIRPath §1.6.1.2.1): converted to the less
 /// granular unit, rounded to the precision of the less precise value, then equal.
 pub fn are_quantities_equivalent(

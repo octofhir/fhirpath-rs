@@ -1,3 +1,16 @@
+## Unreleased
+
+### Bug Fixes
+
+* Order FHIR quantities by their UCUM codes.
+* Reject multi-item operands for arithmetic and ordering, and multi-item inputs for temporal conversions.
+* Enforce the signed 32-bit range in `toInteger()` and `convertsToInteger()`.
+* Return distinct projected values from `repeat()`, including any input values produced by the projection.
+
+### Security
+
+* Require `serde_json` 1.0.157 or later to address RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659.
+
 ## [0.5.11](https://github.com/octofhir/fhirpath-rs/compare/v0.5.10...v0.5.11) (2026-11-20)
 
 

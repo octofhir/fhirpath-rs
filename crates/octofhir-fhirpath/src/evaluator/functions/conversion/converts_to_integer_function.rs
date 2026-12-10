@@ -12,6 +12,8 @@ use crate::evaluator::function_registry::{
     FunctionSignature, NullPropagationStrategy, PureFunctionEvaluator,
 };
 
+use super::to_integer_function::to_integer;
+
 /// ConvertsToInteger function evaluator
 pub struct ConvertsToIntegerFunctionEvaluator {
     metadata: FunctionMetadata,
@@ -42,22 +44,6 @@ impl ConvertsToIntegerFunctionEvaluator {
             },
         })
     }
-
-    /// Check if a value can be converted to integer
-    fn can_convert_to_integer(&self, value: &FhirPathValue) -> bool {
-        match value {
-            // Already integer
-            FhirPathValue::Integer(_, _, _) => true,
-            // Decimal can be converted if it has no fractional part
-            FhirPathValue::Decimal(d, _, _) => d.fract().is_zero(),
-            // String can be converted if it represents a valid integer
-            FhirPathValue::String(s, _, _) => s.parse::<i64>().is_ok(),
-            // Boolean can be converted to integer (false=0, true=1)
-            FhirPathValue::Boolean(_, _, _) => true,
-            // Other types cannot be converted
-            _ => false,
-        }
-    }
 }
 
 #[async_trait::async_trait]
@@ -79,25 +65,11 @@ impl PureFunctionEvaluator for ConvertsToIntegerFunctionEvaluator {
             ));
         }
 
-        if input.is_empty() {
-            return Ok(EvaluationResult {
-                value: crate::core::Collection::empty(),
-            });
-        }
-
-        // For single input, return single boolean result
-        if input.len() == 1 {
-            let can_convert = self.can_convert_to_integer(&input[0]);
-            return Ok(EvaluationResult {
-                value: crate::core::Collection::from(vec![FhirPathValue::boolean(can_convert)]),
-            });
-        }
-
-        // For multiple inputs, check if all can be converted
-        let all_convertible = input.iter().all(|v| self.can_convert_to_integer(v));
-        Ok(EvaluationResult {
-            value: crate::core::Collection::from(vec![FhirPathValue::boolean(all_convertible)]),
-        })
+        let value = input
+            .first()
+            .map(|value| Collection::single(FhirPathValue::boolean(to_integer(value).is_some())))
+            .unwrap_or_else(Collection::empty);
+        Ok(EvaluationResult { value })
     }
 
     fn metadata(&self) -> &FunctionMetadata {

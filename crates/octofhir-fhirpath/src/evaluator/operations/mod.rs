@@ -3,6 +3,22 @@
 //! This module contains individual operator implementations that are registered
 //! with the OperatorRegistry for evaluation.
 
+use crate::core::{Collection, FhirPathError, FhirPathValue, Result};
+
+fn singleton_operands<'a>(
+    operator: &str,
+    left: &'a Collection,
+    right: &'a Collection,
+) -> Result<Option<(&'a FhirPathValue, &'a FhirPathValue)>> {
+    if left.len() > 1 || right.len() > 1 {
+        return Err(FhirPathError::evaluation_error(
+            crate::core::FP0051,
+            format!("Operator '{operator}' requires a single item in each operand"),
+        ));
+    }
+    Ok(left.first().zip(right.first()))
+}
+
 // Logical operators
 pub mod and_operator;
 pub mod implies_operator;

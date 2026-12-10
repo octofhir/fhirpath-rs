@@ -196,26 +196,8 @@ impl LessThanOperatorEvaluator {
             (FhirPathValue::Time(_, _, _), FhirPathValue::DateTime(_, _, _)) => None,
 
             // Quantity comparison (with unit conversion)
-            (
-                FhirPathValue::Quantity {
-                    value: lv,
-                    unit: lu,
-                    calendar_unit: lc,
-                    ..
-                },
-                FhirPathValue::Quantity {
-                    value: rv,
-                    unit: ru,
-                    calendar_unit: rc,
-                    ..
-                },
-            ) => {
-                // Use the quantity utilities for proper unit conversion
-                match quantity_utils::compare_quantities(*lv, lu, lc, *rv, ru, rc) {
-                    Ok(Some(std::cmp::Ordering::Less)) => Some(true),
-                    Ok(Some(_)) => Some(false), // Equal or Greater
-                    Ok(None) | Err(_) => None,  // Not comparable or conversion failed
-                }
+            (FhirPathValue::Quantity { .. }, FhirPathValue::Quantity { .. }) => {
+                quantity_utils::compare_quantity_values(left, right).map(std::cmp::Ordering::is_lt)
             }
 
             // Other types are not orderable
@@ -304,16 +286,11 @@ impl OperationEvaluator for LessThanOperatorEvaluator {
         left: Collection,
         right: Collection,
     ) -> Result<EvaluationResult> {
-        // Empty propagation: if either operand is empty, result is empty
-        if left.is_empty() || right.is_empty() {
+        let Some((left_value, right_value)) = super::singleton_operands("<", &left, &right)? else {
             return Ok(EvaluationResult {
                 value: Collection::empty(),
             });
-        }
-
-        // For comparison, we compare the first elements
-        let left_value = left.first().unwrap();
-        let right_value = right.first().unwrap();
+        };
 
         check_comparable(left_value, right_value, "<")?;
 

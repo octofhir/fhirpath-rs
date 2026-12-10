@@ -60,6 +60,9 @@ async fn several_items_are_an_error_for_single_item_operations() {
         "(1 | 2).toInteger()",
         "(1 | 2).toDecimal()",
         "(1 | 2).toString()",
+        "('2015' | '2016').toDate()",
+        "('2015' | '2016').toDateTime()",
+        "('10:00' | '11:00').toTime()",
         "(1 | 2).convertsToBoolean()",
         "(1 | 2).convertsToInteger()",
         "(1 | 2).convertsToDecimal()",
@@ -72,5 +75,102 @@ async fn several_items_are_an_error_for_single_item_operations() {
             engine.evaluate(expression, &context).await.is_err(),
             "{expression}"
         );
+    }
+}
+
+#[tokio::test]
+async fn arithmetic_and_ordering_require_singleton_operands() {
+    let engine = test_engine().await;
+    let context = test_context();
+    for operator in ["+", "-", "*", "/", "div", "mod", "<", ">", "<=", ">="] {
+        for expression in [
+            format!("(1 | 3) {operator} 2"),
+            format!("2 {operator} (3 | 1)"),
+        ] {
+            let ast = engine.compile_ast(&expression).unwrap();
+            assert!(
+                engine.evaluate(&expression, &context).await.is_err(),
+                "{expression}"
+            );
+            assert!(
+                engine.evaluate_ast(&ast, &context).await.is_err(),
+                "{expression}"
+            );
+        }
+        let empty = engine
+            .evaluate(&format!("1 {operator} {{}}"), &context)
+            .await
+            .unwrap();
+        assert!(empty.value.is_empty(), "{operator}");
+    }
+    for expression in [
+        "(@2015-01-01 | @2016-01-01) + 1 year",
+        "(@2016-01-01 | @2015-01-01) < @2015-06-01",
+    ] {
+        assert!(
+            engine.evaluate(expression, &context).await.is_err(),
+            "{expression}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn integer_conversions_enforce_the_signed_32_bit_range() {
+    let engine = test_engine().await;
+    let context = test_context();
+    for input in [
+        "'2147483648'",
+        "'-2147483649'",
+        "'-9999999999'",
+        "2147483648.0",
+        "-2147483649.0",
+        "2147483648L",
+        "' 1 '",
+    ] {
+        let expression =
+            format!("({input}).toInteger().empty() and ({input}).convertsToInteger().not()");
+        let result = engine.evaluate(&expression, &context).await.unwrap();
+        assert_eq!(
+            result.value.first().and_then(|v| v.as_boolean()),
+            Some(true),
+            "{expression}"
+        );
+    }
+    for (input, expected) in [
+        ("'+2147483647'", "2147483647"),
+        ("'-2147483648'", "-2147483648"),
+        ("2147483647.0", "2147483647"),
+        ("-2147483648L", "-2147483648"),
+        ("true", "1"),
+    ] {
+        let expression =
+            format!("({input}).toInteger() = {expected} and ({input}).convertsToInteger()");
+        let result = engine.evaluate(&expression, &context).await.unwrap();
+        assert_eq!(
+            result.value.first().and_then(|v| v.as_boolean()),
+            Some(true),
+            "{expression}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn repeat_returns_only_distinct_projected_items() {
+    let engine = test_engine().await;
+    let context = test_context();
+    for (expression, expected) in [
+        ("(1 | 2).repeat($this)", vec![1, 2]),
+        ("(1 | 2).repeat(iif($this < 3, $this + 1, {}))", vec![2, 3]),
+        ("1.repeat(1)", vec![1]),
+        ("1.repeat(1.combine(1.0))", vec![1]),
+        ("1.repeat({})", vec![]),
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        let actual: Vec<_> = result
+            .value
+            .iter()
+            .map(|value| value.as_integer().unwrap())
+            .collect();
+        assert_eq!(actual, expected, "{expression}");
     }
 }

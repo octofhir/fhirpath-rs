@@ -165,26 +165,8 @@ impl GreaterThanOperatorEvaluator {
                 }
             }
             // Quantity comparison (with unit conversion)
-            (
-                FhirPathValue::Quantity {
-                    value: lv,
-                    unit: lu,
-                    calendar_unit: lc,
-                    ..
-                },
-                FhirPathValue::Quantity {
-                    value: rv,
-                    unit: ru,
-                    calendar_unit: rc,
-                    ..
-                },
-            ) => {
-                // Use the quantity utilities for proper unit conversion
-                match quantity_utils::compare_quantities(*lv, lu, lc, *rv, ru, rc) {
-                    Ok(Some(std::cmp::Ordering::Greater)) => Some(true),
-                    Ok(Some(_)) => Some(false), // Equal or Less
-                    Ok(None) | Err(_) => None,  // Not comparable or conversion failed
-                }
+            (FhirPathValue::Quantity { .. }, FhirPathValue::Quantity { .. }) => {
+                quantity_utils::compare_quantity_values(left, right).map(std::cmp::Ordering::is_gt)
             }
             _ => None,
         }
@@ -214,13 +196,11 @@ impl OperationEvaluator for GreaterThanOperatorEvaluator {
         left: Collection,
         right: Collection,
     ) -> Result<EvaluationResult> {
-        if left.is_empty() || right.is_empty() {
+        let Some((left_value, right_value)) = super::singleton_operands(">", &left, &right)? else {
             return Ok(EvaluationResult {
                 value: Collection::empty(),
             });
-        }
-
-        let (left_value, right_value) = (left.first().unwrap(), right.first().unwrap());
+        };
         check_comparable(left_value, right_value, ">")?;
 
         match self.compare_values(left_value, right_value) {

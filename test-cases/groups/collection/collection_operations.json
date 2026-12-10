@@ -2034,7 +2034,7 @@
     },
     {
       "name": "testRepeatSimpleProjection",
-      "expression": "5.repeat(iif($this > 0, $this - 1, {})).where($this > 0) = (5|4|3|2|1)",
+      "expression": "5.repeat(iif($this > 0, $this - 1, {})).where($this > 0) = (4|3|2|1)",
       "input": null,
       "inputfile": "patient-example.json",
       "expected": [
@@ -2066,7 +2066,7 @@
     },
     {
       "name": "testRepeatFiniteSequence",
-      "expression": "10.repeat(iif($this > 1, $this - 2, {})).count() = 6",
+      "expression": "10.repeat(iif($this > 1, $this - 2, {})).count() = 5",
       "input": null,
       "inputfile": "patient-example.json",
       "expected": [
@@ -2129,20 +2129,20 @@
       "description": "RepeatAll function with infinite loop"
     },
     {
-      "name": "testRepeatInfiniteConstant",
+      "name": "testRepeatConstant",
       "expression": "1.repeat(1)",
       "input": null,
       "inputfile": "patient-example.json",
-      "expected": [],
+      "expected": [
+        1
+      ],
       "tags": [
         "r5-xml",
         "repeat-constant"
       ],
-      "expectError": true,
-      "invalidKind": "execution",
       "category": "collection",
       "subcategory": "control_flow",
-      "description": "Repeat function with infinite constant"
+      "description": "Repeat function returns a constant projection once"
     },
     {
       "name": "testRepeatAllInfiniteConstant",

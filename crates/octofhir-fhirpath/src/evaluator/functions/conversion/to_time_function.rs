@@ -59,7 +59,8 @@ impl PureFunctionEvaluator for ToTimeFunctionEvaluator {
             ));
         }
 
-        if input.len() != 1 {
+        super::require_single("toTime", &input)?;
+        if input.is_empty() {
             return Ok(EvaluationResult {
                 value: crate::core::Collection::empty(),
             });

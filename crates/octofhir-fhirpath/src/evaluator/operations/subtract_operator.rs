@@ -370,16 +370,11 @@ impl OperationEvaluator for SubtractOperatorEvaluator {
         left: Collection,
         right: Collection,
     ) -> Result<EvaluationResult> {
-        // Empty propagation: if either operand is empty, result is empty
-        if left.is_empty() || right.is_empty() {
+        let Some((left_value, right_value)) = super::singleton_operands("-", &left, &right)? else {
             return Ok(EvaluationResult {
                 value: Collection::empty(),
             });
-        }
-
-        // For arithmetic, we use the first elements (singleton evaluation)
-        let left_value = left.first().unwrap();
-        let right_value = right.first().unwrap();
+        };
         // Date/time arithmetic takes UCUM definite durations ('d', 'h', ...) as calendar ones.
         let right_owned;
         let right_value = if matches!(

@@ -18,6 +18,10 @@ pub struct ValueSet {
 }
 
 impl ValueSet {
+    pub(crate) fn len(&self) -> usize {
+        self.values.len()
+    }
+
     pub(crate) fn insert(&mut self, value: FhirPathValue) -> bool {
         let mut hasher = self.buckets.hasher().build_hasher();
         let hashable = hash_value(&value, &mut hasher);

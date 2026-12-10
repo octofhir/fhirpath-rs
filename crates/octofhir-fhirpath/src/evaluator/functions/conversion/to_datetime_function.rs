@@ -64,7 +64,8 @@ impl PureFunctionEvaluator for ToDateTimeFunctionEvaluator {
     fn evaluate_sync(&self, input: Collection, args: Vec<Collection>) -> Result<EvaluationResult> {
         let format = super::date_format::format_arg(&args, "toDateTime")?;
 
-        if input.len() != 1 {
+        super::require_single("toDateTime", &input)?;
+        if input.is_empty() {
             return Ok(EvaluationResult {
                 value: crate::core::Collection::empty(),
             });

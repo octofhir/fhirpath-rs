@@ -1192,7 +1192,7 @@
         "testRepeatAllFiniteSequence",
         "testRepeatInfiniteLoop",
         "testRepeatAllInfiniteLoop",
-        "testRepeatInfiniteConstant",
+        "testRepeatConstant",
         "testRepeatAllInfiniteConstant"
       ]
     },
@@ -3647,8 +3647,8 @@
       "file_path": "groups/other/other_operations.json",
       "suite_name": "other_operations"
     },
-    "testRepeatInfiniteConstant": {
-      "name": "testRepeatInfiniteConstant",
+    "testRepeatConstant": {
+      "name": "testRepeatConstant",
       "expression": "1.repeat(1)",
       "category": "collection",
       "subcategory": "control_flow",
@@ -3656,9 +3656,9 @@
         "r5-xml",
         "repeat-constant"
       ],
-      "description": "Repeat function with infinite constant",
-      "expect_error": true,
-      "invalid_kind": "execution",
+      "description": "Repeat function returns a constant projection once",
+      "expect_error": null,
+      "invalid_kind": null,
       "file_path": "groups/collection/collection_operations.json",
       "suite_name": "collection_operations"
     },
@@ -8444,7 +8444,7 @@
     },
     "testRepeatFiniteSequence": {
       "name": "testRepeatFiniteSequence",
-      "expression": "10.repeat(iif($this > 1, $this - 2, {})).count() = 6",
+      "expression": "10.repeat(iif($this > 1, $this - 2, {})).count() = 5",
       "category": "collection",
       "subcategory": "control_flow",
       "tags": [
@@ -10640,7 +10640,7 @@
     },
     "testRepeatSimpleProjection": {
       "name": "testRepeatSimpleProjection",
-      "expression": "5.repeat(iif($this > 0, $this - 1, {})).where($this > 0) = (5|4|3|2|1)",
+      "expression": "5.repeat(iif($this > 0, $this - 1, {})).where($this > 0) = (4|3|2|1)",
       "category": "collection",
       "subcategory": "control_flow",
       "tags": [
@@ -19349,7 +19349,7 @@
     "testDistinct2": "collection_operations",
     "testCeilingEmpty": "math_operations",
     "testContainsString1": "string_operations",
-    "testRepeatInfiniteConstant": "collection_operations",
+    "testRepeatConstant": "collection_operations",
     "testNEquality12": "comparison_operations",
     "testPlus3": "other_operations",
     "testStartsWithNonString1": "analyzer",

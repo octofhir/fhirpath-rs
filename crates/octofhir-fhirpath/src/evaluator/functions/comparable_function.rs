@@ -72,34 +72,7 @@ impl ComparableFunctionEvaluator {
             (FhirPathValue::Quantity { .. }, _) | (_, FhirPathValue::Quantity { .. }) => {
                 let left = quantity_utils::number_as_quantity(left);
                 let right = quantity_utils::number_as_quantity(right);
-                match (left.as_ref(), right.as_ref()) {
-                    (
-                        FhirPathValue::Quantity {
-                            value: lv,
-                            unit: lu,
-                            code: lc,
-                            calendar_unit: lcal,
-                            ..
-                        },
-                        FhirPathValue::Quantity {
-                            value: rv,
-                            unit: ru,
-                            code: rc,
-                            calendar_unit: rcal,
-                            ..
-                        },
-                    ) => quantity_utils::align_quantities(
-                        *lv,
-                        lc.as_deref().or(lu.as_deref()),
-                        *lcal,
-                        *rv,
-                        rc.as_deref().or(ru.as_deref()),
-                        *rcal,
-                        quantity_utils::QuantityComparison::Ordering,
-                    )
-                    .is_some(),
-                    _ => false,
-                }
+                quantity_utils::compare_quantity_values(left.as_ref(), right.as_ref()).is_some()
             }
 
             // Different types are generally not comparable
