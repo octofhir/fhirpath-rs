@@ -42,87 +42,35 @@ impl DivideOperatorEvaluator {
         left: &FhirPathValue,
         right: &FhirPathValue,
     ) -> Result<Option<FhirPathValue>> {
-        if crate::evaluator::quantity_utils::has_special_unit(left)
-            || crate::evaluator::quantity_utils::has_special_unit(right)
+        if crate::evaluator::quantity_utils::unsupported_arithmetic_unit(left)
+            || crate::evaluator::quantity_utils::unsupported_arithmetic_unit(right)
         {
             return Ok(None);
         }
         match (left, right) {
-            // Integer division - always results in Decimal per FHIRPath spec
-            (FhirPathValue::Integer(l, _, _), FhirPathValue::Integer(r, _, _)) => {
-                if *r == 0 {
-                    return Ok(None);
-                }
-                let left_decimal = Decimal::from(*l);
-                let right_decimal = Decimal::from(*r);
-                Ok(Some(FhirPathValue::decimal(left_decimal / right_decimal)))
+            // A zero divisor or a result outside the Decimal range yields empty.
+            (FhirPathValue::Integer(l, ..), FhirPathValue::Integer(r, ..)) => Ok(Decimal::from(*l)
+                .checked_div(Decimal::from(*r))
+                .map(FhirPathValue::decimal)),
+            (FhirPathValue::Decimal(l, ..), FhirPathValue::Decimal(r, ..)) => {
+                Ok(l.checked_div(*r).map(FhirPathValue::decimal))
+            }
+            (FhirPathValue::Integer(l, ..), FhirPathValue::Decimal(r, ..)) => Ok(Decimal::from(*l)
+                .checked_div(*r)
+                .map(FhirPathValue::decimal)),
+            (FhirPathValue::Decimal(l, ..), FhirPathValue::Integer(r, ..)) => {
+                Ok(l.checked_div(Decimal::from(*r)).map(FhirPathValue::decimal))
             }
 
-            // Decimal division
-            (FhirPathValue::Decimal(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
-                if *r == Decimal::ZERO {
-                    return Ok(None);
-                }
-                Ok(Some(FhirPathValue::decimal(*l / *r)))
+            (FhirPathValue::Quantity { value, .. }, FhirPathValue::Integer(n, ..)) => {
+                Ok(value.checked_div(Decimal::from(*n)).and_then(|v| {
+                    crate::evaluator::quantity_utils::computed_quantity(left, v.normalize())
+                }))
             }
-
-            // Integer / Decimal = Decimal
-            (FhirPathValue::Integer(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
-                if *r == Decimal::ZERO {
-                    return Ok(None);
-                }
-                let left_decimal = Decimal::from(*l);
-                Ok(Some(FhirPathValue::decimal(left_decimal / *r)))
-            }
-            (FhirPathValue::Decimal(l, _, _), FhirPathValue::Integer(r, _, _)) => {
-                if *r == 0 {
-                    return Ok(None);
-                }
-                let right_decimal = Decimal::from(*r);
-                Ok(Some(FhirPathValue::decimal(*l / right_decimal)))
-            }
-
-            // Quantity / Scalar = Quantity
-            (
-                FhirPathValue::Quantity {
-                    value: lv,
-                    unit: lu,
-                    code: lc,
-                    system: ls,
-                    ..
-                },
-                FhirPathValue::Integer(r, _, _),
-            ) => {
-                if *r == 0 {
-                    return Ok(None);
-                }
-                let right_decimal = Decimal::from(*r);
-                Ok(Some(FhirPathValue::quantity_with_components(
-                    *lv / right_decimal,
-                    lu.clone(),
-                    lc.clone(),
-                    ls.clone(),
-                )))
-            }
-            (
-                FhirPathValue::Quantity {
-                    value: lv,
-                    unit: lu,
-                    code: lc,
-                    system: ls,
-                    ..
-                },
-                FhirPathValue::Decimal(r, _, _),
-            ) => {
-                if *r == Decimal::ZERO {
-                    return Ok(None);
-                }
-                Ok(Some(FhirPathValue::quantity_with_components(
-                    *lv / *r,
-                    lu.clone(),
-                    lc.clone(),
-                    ls.clone(),
-                )))
+            (FhirPathValue::Quantity { value, .. }, FhirPathValue::Decimal(n, ..)) => {
+                Ok(value.checked_div(*n).and_then(|v| {
+                    crate::evaluator::quantity_utils::computed_quantity(left, v.normalize())
+                }))
             }
 
             // Number / Quantity: the number is a Quantity with unit '1' (`60 / 1 's'` is

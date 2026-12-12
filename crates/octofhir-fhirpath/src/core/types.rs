@@ -1484,6 +1484,71 @@ impl FhirPathValue {
         )
     }
 
+    /// FHIR's unit is display text. Only an explicit UCUM system and code
+    /// identify a UCUM unit, even if the display text looks like a valid code.
+    pub(crate) fn fhir_quantity(
+        value: Decimal,
+        unit: Option<String>,
+        code: Option<String>,
+        system: Option<String>,
+    ) -> Self {
+        static FHIR_QUANTITY: LazyLock<Arc<TypeInfo>> =
+            LazyLock::new(|| Arc::new(TypeInfo::new_complex("Quantity")));
+        let ucum_unit = if system.as_deref() == Some("http://unitsofmeasure.org") {
+            code.as_deref()
+                .and_then(ucum_unit_record)
+                .cloned()
+                .map(Arc::new)
+        } else {
+            None
+        };
+        Self::Quantity {
+            value,
+            unit,
+            code,
+            system,
+            ucum_unit,
+            calendar_unit: None,
+            type_info: FHIR_QUANTITY.clone(),
+            primitive_element: None,
+        }
+    }
+
+    pub(crate) fn quantity_from_node(
+        node: &crate::core::node::FhirNode,
+        info: &Arc<TypeInfo>,
+    ) -> Option<Self> {
+        let number = node.get("value")?;
+        let text = |key| {
+            node.get(key)?
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let mut quantity = Self::fhir_quantity(
+            number.as_decimal()?,
+            text("unit"),
+            text("code"),
+            text("system"),
+        );
+        if let Self::Quantity {
+            type_info,
+            primitive_element,
+            ..
+        } = &mut quantity
+        {
+            if info.namespace.as_deref() == Some("FHIR") {
+                *type_info = info.clone();
+            }
+            if let crate::core::node::FhirNode::Decimal(_, source) = number {
+                let mut element = WrappedPrimitiveElement::new();
+                element.numeric_source = Some(source.clone());
+                *primitive_element = Some(element);
+            }
+        }
+        Some(quantity)
+    }
+
     /// Create a quantity value with full component control
     pub fn quantity_with_components(
         value: Decimal,

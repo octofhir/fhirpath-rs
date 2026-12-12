@@ -15,16 +15,16 @@ Translation against the [HL7 R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/c
 |--------|-------|------------|
 | **Total Test Suites** | 118 | 100% |
 | **Total Individual Tests** | 1921 | 100% |
-| **Passing Tests** | 1801 | 93.8% |
-| **Failing Tests** | 36 | 1.9% |
+| **Passing Tests** | 1812 | 94.3% |
+| **Failing Tests** | 25 | 1.3% |
 | **Error Tests** | 33 | 1.7% |
 | **Skipped Tests** | 51 | 2.7% |
 
 ## Test Results by Suite
 
-Of 1870 executed tests, 1801 passed (96.3%). The full-suite rate above includes skipped tests in the denominator. See the [isolated stress results](test-cases/official/STRESS.md) for the separately run `hacker` group.
+Of 1870 executed tests, 1812 passed (96.9%). The full-suite rate above includes skipped tests in the denominator. See the [isolated stress results](test-cases/official/STRESS.md) for the separately run `hacker` group.
 
-### 🟡 OFFICIAL-R6 (93.8% - 1801/1921 tests)
+### 🟡 OFFICIAL-R6 (94.3% - 1812/1921 tests)
 
 - **Comparable.json** - 100.0% (3/3 tests) (Complete)
 - **HTMLChecks.json** - 100.0% (7/7 tests) (Complete)
@@ -135,13 +135,13 @@ Of 1870 executed tests, 1801 passed (96.3%). The full-suite rate above includes 
 - **testWhere.json** - 100.0% (5/5 tests) (Complete)
 - **testTypes.json** - 99.3% (134/135 tests) (Partial)
 - **LowBoundary.json** - 97.3% (36/37 tests) (Partial)
+- **testLessThan.json** - 97.2% (35/36 tests) (Partial)
 - **HighBoundary.json** - 97.0% (32/33 tests) (Partial)
+- **testGreaterThan.json** - 97.0% (32/33 tests) (Partial)
+- **testLessOrEqual.json** - 97.0% (32/33 tests) (Partial)
 - **testDistinct.json** - 94.4% (34/36 tests) (Partial)
-- **testLessThan.json** - 94.4% (34/36 tests) (Partial)
-- **testGreaterThan.json** - 93.9% (31/33 tests) (Partial)
-- **testLessOrEqual.json** - 93.9% (31/33 tests) (Partial)
-- **testQuantityArithmetic.json** - 82.3% (79/96 tests) (Partial)
-- **testSystemQuantity.json** - 70.4% (19/27 tests) (Partial)
+- **testSystemQuantity.json** - 88.9% (24/27 tests) (Partial)
+- **testQuantityArithmetic.json** - 85.4% (82/96 tests) (Partial)
 - **hacker.json** - 0.0% (0/51 tests) (51 skipped, 0 errors)
 - **testLargeExponents.json** - 0.0% (0/33 tests) (⚠️ 33 errors)
 
@@ -261,13 +261,13 @@ Of 1870 executed tests, 1801 passed (96.3%). The full-suite rate above includes 
 
 - **testTypes.json** - 99.3% (134/135 tests) (official-r6)
 - **LowBoundary.json** - 97.3% (36/37 tests) (official-r6)
+- **testLessThan.json** - 97.2% (35/36 tests) (official-r6)
 - **HighBoundary.json** - 97.0% (32/33 tests) (official-r6)
+- **testGreaterThan.json** - 97.0% (32/33 tests) (official-r6)
+- **testLessOrEqual.json** - 97.0% (32/33 tests) (official-r6)
 - **testDistinct.json** - 94.4% (34/36 tests) (official-r6)
-- **testLessThan.json** - 94.4% (34/36 tests) (official-r6)
-- **testGreaterThan.json** - 93.9% (31/33 tests) (official-r6)
-- **testLessOrEqual.json** - 93.9% (31/33 tests) (official-r6)
-- **testQuantityArithmetic.json** - 82.3% (79/96 tests) (official-r6)
-- **testSystemQuantity.json** - 70.4% (19/27 tests) (official-r6)
+- **testSystemQuantity.json** - 88.9% (24/27 tests) (official-r6)
+- **testQuantityArithmetic.json** - 85.4% (82/96 tests) (official-r6)
 
 ### 🟠 Partially Implemented (30-70%)
 
@@ -289,7 +289,6 @@ Actual failures stay counted above; classifications do not turn them into passes
 | testDistinct/testDistinct29 | test | FHIRPath 3.x says false and empty equality both mean distinct items. These tests expect empty for dates of different precisions. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#distinct--collection) |
 | testDistinct/testDistinct36 | test | FHIRPath 3.x says false and empty equality both mean distinct items. These tests expect empty for dates of different precisions. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#distinct--collection) |
 | testGreaterThan/testGreaterThan29 | test | FHIRPath 3.x defines calendar-to-calendar conversion factors. The snapshot expects empty for these comparisons between calendar units. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#comparison) |
-| testGreaterThan/testGreaterThan30 | unclassified | Needs investigation | — |
 | testLargeExponents/testLargeExponentQtyEqualOtherUnit | unclassified | Needs investigation | — |
 | testLargeExponents/testLargeExponentQtyEqualSameUnit | unclassified | Needs investigation | — |
 | testLargeExponents/testLargeExponentQtyEquivalentOtherUnit | unclassified | Needs investigation | — |
@@ -324,9 +323,7 @@ Actual failures stay counted above; classifications do not turn them into passes
 | testLargeExponents/testHugeQtyLowBoundaryPrecision | unclassified | Needs investigation | — |
 | testLargeExponents/testNegativeQtyHighBoundaryPrecision | unclassified | Needs investigation | — |
 | testLessOrEqual/testLessOrEqual28 | test | FHIRPath 3.x defines calendar-to-calendar conversion factors. The snapshot expects empty for these comparisons between calendar units. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#comparison) |
-| testLessOrEqual/testLessOrEqual30 | unclassified | Needs investigation | — |
 | testLessThan/testLessThan29 | test | FHIRPath 3.x defines calendar-to-calendar conversion factors. The snapshot expects empty for these comparisons between calendar units. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#comparison) |
-| testLessThan/testLessThan33 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic30 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic34 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic35 | unclassified | Needs investigation | — |
@@ -338,32 +335,24 @@ Actual failures stay counted above; classifications do not turn them into passes
 | testQuantityArithmetic/testQuantityArithmetic43 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic44 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic45 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic48 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic50 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic54 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic55 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic56 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic63 | unclassified | Needs investigation | — |
-| testSystemQuantity/testSystemQuantity12 | unclassified | Needs investigation | — |
 | testSystemQuantity/testSystemQuantity16 | unclassified | Needs investigation | — |
-| testSystemQuantity/testSystemQuantity17 | unclassified | Needs investigation | — |
 | testSystemQuantity/testSystemQuantity19 | unclassified | Needs investigation | — |
 | testSystemQuantity/testSystemQuantity20 | unclassified | Needs investigation | — |
-| testSystemQuantity/testQuantityUnitOnly1 | unclassified | Needs investigation | — |
-| testSystemQuantity/testQuantityUnitOnly2 | unclassified | Needs investigation | — |
-| testSystemQuantity/testQuantityUnitOnly3 | unclassified | Needs investigation | — |
 | testTypes/testStringDateTimeToDate | unclassified | Needs investigation | — |
 
 ## Summary
 
-The engine passed **93.8% of the cases in this report**, including any skipped cases in the denominator.
+The engine passed **94.3% of the cases in this report**, including any skipped cases in the denominator.
 
 ### Key Statistics
 - **Test Suites**: 118
 - **Total Tests**: 1921
-- **Pass Rate**: 93.8%
+- **Pass Rate**: 94.3%
 
 ---
 
-*Report generated on: 2026-12-12 21:15:17*
+*Report generated on: 2026-12-12 21:19:16*
 *Command: `just test-official-r6` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --official r6`*

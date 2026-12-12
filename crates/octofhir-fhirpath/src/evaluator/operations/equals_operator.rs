@@ -42,34 +42,6 @@ impl EqualsOperatorEvaluator {
         Arc::new(Self::new())
     }
 
-    /// Extract quantity information from a FHIR Quantity resource
-    fn extract_quantity_from_resource(
-        &self,
-        json: &crate::core::node::FhirNode,
-    ) -> Option<FhirPathValue> {
-        // Handle both numeric and string values in FHIR JSON
-        let value = json.get("value")?.as_decimal()?;
-        let unit_display = json
-            .get("unit")
-            .and_then(|u| u.as_str())
-            .map(|s| s.to_string());
-        let system = json
-            .get("system")
-            .and_then(|s| s.as_str())
-            .map(|s| s.to_string());
-        let code = json
-            .get("code")
-            .and_then(|c| c.as_str())
-            .map(|s| s.to_string());
-
-        Some(FhirPathValue::quantity_with_components(
-            value,
-            unit_display,
-            code,
-            system,
-        ))
-    }
-
     /// Try to parse a string as a temporal value
     fn try_parse_string_as_temporal(&self, s: &str) -> Option<FhirPathValue> {
         // Try parsing as Date first
@@ -164,6 +136,9 @@ impl EqualsOperatorEvaluator {
                         | (_, FhirPathValue::Decimal(n, _, _)) => *n,
                         _ => return None,
                     };
+                if !quantity_utils::comparable_unit_sources(left, right) {
+                    return None;
+                }
                 match code.as_deref().or(unit.as_deref()) {
                     None | Some("1") => Some(*value == number),
                     Some(_) => None,
@@ -237,6 +212,9 @@ impl EqualsOperatorEvaluator {
                     ..
                 },
             ) => {
+                if !quantity_utils::comparable_unit_sources(left, right) {
+                    return None;
+                }
                 // Unit alignment (calendar/UCUM bridging, commensurability) lives in
                 // quantity_utils; incommensurable units compare as empty.
                 quantity_utils::are_quantities_equal_with_codes(
@@ -255,9 +233,12 @@ impl EqualsOperatorEvaluator {
                 FhirPathValue::Resource(json, type_info, _),
                 quantity @ FhirPathValue::Quantity { .. },
             ) => {
-                if type_info.type_name == "Quantity" {
+                if type_info.type_name == "Quantity"
+                    || type_info.name.as_deref() == Some("Quantity")
+                {
                     // Try to extract Quantity information from the FHIR resource
-                    if let Some(fhir_quantity) = self.extract_quantity_from_resource(json) {
+                    if let Some(fhir_quantity) = FhirPathValue::quantity_from_node(json, type_info)
+                    {
                         return self.compare_values_direct(&fhir_quantity, quantity);
                     }
                 }
@@ -267,9 +248,12 @@ impl EqualsOperatorEvaluator {
                 quantity @ FhirPathValue::Quantity { .. },
                 FhirPathValue::Resource(json, type_info, _),
             ) => {
-                if type_info.type_name == "Quantity" {
+                if type_info.type_name == "Quantity"
+                    || type_info.name.as_deref() == Some("Quantity")
+                {
                     // Try to extract Quantity information from the FHIR resource
-                    if let Some(fhir_quantity) = self.extract_quantity_from_resource(json) {
+                    if let Some(fhir_quantity) = FhirPathValue::quantity_from_node(json, type_info)
+                    {
                         return self.compare_values_direct(quantity, &fhir_quantity);
                     }
                 }

@@ -8,7 +8,7 @@
 //! When adding quantities with different units, the operator attempts UCUM-based conversion:
 //! - Both quantities must have UCUM units (same system)
 //! - Units must be convertible (same dimension, e.g., length, mass, time)
-//! - Result is returned in the left operand's unit
+//! - Result is returned in the finer unit
 //! - If units are incompatible or non-UCUM, the operation returns empty
 
 use async_trait::async_trait;
@@ -57,17 +57,17 @@ impl AddOperatorEvaluator {
 
             // Decimal addition
             (FhirPathValue::Decimal(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
-                Some(FhirPathValue::decimal(*l + *r))
+                l.checked_add(*r).map(FhirPathValue::decimal)
             }
 
             // Integer + Decimal = Decimal
             (FhirPathValue::Integer(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
                 let left_decimal = Decimal::from(*l);
-                Some(FhirPathValue::decimal(left_decimal + *r))
+                left_decimal.checked_add(*r).map(FhirPathValue::decimal)
             }
             (FhirPathValue::Decimal(l, _, _), FhirPathValue::Integer(r, _, _)) => {
                 let right_decimal = Decimal::from(*r);
-                Some(FhirPathValue::decimal(*l + right_decimal))
+                l.checked_add(right_decimal).map(FhirPathValue::decimal)
             }
 
             // Quantity addition: commensurable units, in the finer unit

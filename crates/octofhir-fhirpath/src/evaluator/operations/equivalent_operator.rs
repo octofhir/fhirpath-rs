@@ -7,7 +7,6 @@ use async_trait::async_trait;
 use rust_decimal::Decimal;
 use std::sync::Arc;
 
-use crate::core::model_provider::TypeInfo;
 use crate::core::node::FhirNode;
 use crate::core::{Collection, FhirPathType, FhirPathValue, Result, TypeSignature};
 use crate::evaluator::functions::type_checking::type_match::runtime_type;
@@ -39,46 +38,6 @@ impl EquivalentOperatorEvaluator {
     /// Create an Arc-wrapped instance for registry registration
     pub fn create() -> Arc<dyn OperationEvaluator> {
         Arc::new(Self::new())
-    }
-
-    /// Compare a FHIR Resource (quantity) with a FHIRPath quantity
-    fn compare_fhir_quantity_with_fhirpath_quantity(
-        &self,
-        fhir_json: &crate::core::node::FhirNode,
-        type_info: &TypeInfo,
-        fhirpath_value: Decimal,
-        fhirpath_unit: &Option<String>,
-        fhirpath_calendar_unit: &Option<crate::core::CalendarUnit>,
-    ) -> Option<bool> {
-        // Check if this is a FHIR Quantity resource
-        if type_info.type_name == "Quantity" || type_info.name.as_deref() == Some("Quantity") {
-            // Extract value and code from FHIR quantity
-            let fhir_value = fhir_json.get("value")?;
-            let fhir_code = fhir_json.get("code")?.as_str()?;
-
-            // Convert FHIR value to Decimal (could be integer, float, or string)
-            let fhir_decimal = if let Some(decimal) = fhir_value.as_decimal() {
-                decimal
-            } else {
-                return Some(false); // Invalid value type
-            };
-
-            // Use quantity utilities for comparison
-            match crate::evaluator::quantity_utils::are_quantities_equivalent(
-                fhir_decimal,
-                &Some(fhir_code.to_string()),
-                &None, // FHIR quantities don't have calendar units
-                fhirpath_value,
-                fhirpath_unit,
-                fhirpath_calendar_unit,
-            ) {
-                Ok(result) => Some(result),
-                Err(_) => Some(false),
-            }
-        } else {
-            // Not a quantity, not equivalent
-            Some(false)
-        }
     }
 
     /// Compare two FhirPathValues for equivalence
@@ -153,6 +112,9 @@ impl EquivalentOperatorEvaluator {
                     ..
                 },
             ) => {
+                if !quantity_utils::comparable_unit_sources(left, right) {
+                    return Some(false);
+                }
                 // Use the quantity utilities for proper unit conversion
                 // Pass the code fields for UCUM-aware comparison
                 match quantity_utils::are_quantities_equivalent_with_codes(
@@ -170,25 +132,15 @@ impl EquivalentOperatorEvaluator {
                 }
             }
 
-            // FHIR Resource (Quantity) vs FHIRPath Quantity equivalence
-            (
-                FhirPathValue::Resource(json, type_info, _),
-                FhirPathValue::Quantity {
-                    value: rv,
-                    unit: ru,
-                    calendar_unit: rc,
-                    ..
-                },
-            ) => self.compare_fhir_quantity_with_fhirpath_quantity(json, type_info, *rv, ru, rc),
-            (
-                FhirPathValue::Quantity {
-                    value: lv,
-                    unit: lu,
-                    calendar_unit: lc,
-                    ..
-                },
-                FhirPathValue::Resource(json, type_info, _),
-            ) => self.compare_fhir_quantity_with_fhirpath_quantity(json, type_info, *lv, lu, lc),
+            (FhirPathValue::Resource(node, info, _), other @ FhirPathValue::Quantity { .. })
+            | (other @ FhirPathValue::Quantity { .. }, FhirPathValue::Resource(node, info, _))
+                if info.type_name == "Quantity" || info.name.as_deref() == Some("Quantity") =>
+            {
+                Some(
+                    FhirPathValue::quantity_from_node(node, info)
+                        .is_some_and(|q| self.compare_values(&q, other) == Some(true)),
+                )
+            }
 
             (FhirPathValue::Collection(l), FhirPathValue::Collection(r)) => {
                 Some(self.collections_equivalent(l, r))

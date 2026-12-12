@@ -42,8 +42,8 @@ impl MultiplyOperatorEvaluator {
         left: &FhirPathValue,
         right: &FhirPathValue,
     ) -> Option<FhirPathValue> {
-        if crate::evaluator::quantity_utils::has_special_unit(left)
-            || crate::evaluator::quantity_utils::has_special_unit(right)
+        if crate::evaluator::quantity_utils::unsupported_arithmetic_unit(left)
+            || crate::evaluator::quantity_utils::unsupported_arithmetic_unit(right)
         {
             return None;
         }
@@ -68,73 +68,21 @@ impl MultiplyOperatorEvaluator {
                 Some(FhirPathValue::decimal(l.checked_mul(right_decimal)?))
             }
 
-            // Quantity * Scalar = Quantity
-            (
-                FhirPathValue::Quantity {
-                    value: lv,
-                    unit: lu,
-                    code: lc,
-                    system: ls,
-                    ..
-                },
-                FhirPathValue::Integer(r, _, _),
-            ) => {
-                let right_decimal = Decimal::from(*r);
-                Some(FhirPathValue::quantity_with_components(
-                    lv.checked_mul(right_decimal)?,
-                    lu.clone(),
-                    lc.clone(),
-                    ls.clone(),
-                ))
+            // Scaling retains the computational unit in either operand order.
+            (quantity @ FhirPathValue::Quantity { value, .. }, FhirPathValue::Integer(n, ..))
+            | (FhirPathValue::Integer(n, ..), quantity @ FhirPathValue::Quantity { value, .. }) => {
+                crate::evaluator::quantity_utils::computed_quantity(
+                    quantity,
+                    value.checked_mul(Decimal::from(*n))?,
+                )
             }
-            (
-                FhirPathValue::Quantity {
-                    value: lv,
-                    unit: lu,
-                    code: lc,
-                    system: ls,
-                    ..
-                },
-                FhirPathValue::Decimal(r, _, _),
-            ) => Some(FhirPathValue::quantity_with_components(
-                lv.checked_mul(*r)?,
-                lu.clone(),
-                lc.clone(),
-                ls.clone(),
-            )),
-            (
-                FhirPathValue::Integer(l, _, _),
-                FhirPathValue::Quantity {
-                    value: rv,
-                    unit: ru,
-                    code: rc,
-                    system: rs,
-                    ..
-                },
-            ) => {
-                let left_decimal = Decimal::from(*l);
-                Some(FhirPathValue::quantity_with_components(
-                    left_decimal.checked_mul(*rv)?,
-                    ru.clone(),
-                    rc.clone(),
-                    rs.clone(),
-                ))
+            (quantity @ FhirPathValue::Quantity { value, .. }, FhirPathValue::Decimal(n, ..))
+            | (FhirPathValue::Decimal(n, ..), quantity @ FhirPathValue::Quantity { value, .. }) => {
+                crate::evaluator::quantity_utils::computed_quantity(
+                    quantity,
+                    value.checked_mul(*n)?,
+                )
             }
-            (
-                FhirPathValue::Decimal(l, _, _),
-                FhirPathValue::Quantity {
-                    value: rv,
-                    unit: ru,
-                    code: rc,
-                    system: rs,
-                    ..
-                },
-            ) => Some(FhirPathValue::quantity_with_components(
-                l.checked_mul(*rv)?,
-                ru.clone(),
-                rc.clone(),
-                rs.clone(),
-            )),
 
             // Quantity * Quantity = Quantity, units combined by UCUM unit algebra
             // (`12 'cm' * 3 'cm'` is `36 'cm2'`). Calendar durations do not multiply.

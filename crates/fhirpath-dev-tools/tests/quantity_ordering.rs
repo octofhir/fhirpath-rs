@@ -49,3 +49,73 @@ async fn orders_observation_quantities_by_ucum_code() {
         }
     }
 }
+
+#[tokio::test]
+async fn display_text_never_creates_a_ucum_code() {
+    for version in [
+        ModelFhirVersion::R4,
+        ModelFhirVersion::R5,
+        ModelFhirVersion::R6,
+    ] {
+        let model = Arc::new(EmbeddedSchemaProvider::new(version));
+        let input=Collection::from_json_str(r#"{
+            "resourceType":"Parameters",
+            "parameter":[
+                {"name":"label","valueQuantity":{"value":2.50,"unit":"mg"}},
+                {"name":"other-label","valueQuantity":{"value":3,"unit":"mg"}},
+                {"name":"coded","valueQuantity":{"value":2.50,"unit":"milligrams","code":"mg","system":"http://unitsofmeasure.org"}},
+                {"name":"custom","valueQuantity":{"value":2.50,"unit":"mg","code":"mg","system":"urn:local"}},
+                {"name":"missing-unit","valueQuantity":{"value":5,"code":"mg","system":"http://unitsofmeasure.org"}},
+                {"name":"duration-label","valueQuantity":{"value":5,"unit":"d"}}
+            ]
+        }"#,Some(model.clone())).await.unwrap();
+        let context = EvaluationContext::new(input, model.clone(), None, None, None);
+        let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model)
+            .await
+            .unwrap();
+        for expression in [
+            "parameter[0].value.unit = 'mg'",
+            "parameter[0].value.code.empty()",
+            "parameter[0].value.system.empty()",
+            "parameter[0].value.value.precision() = 2",
+            "parameter[0].value < parameter[1].value",
+            "(parameter[0].value = 2.5 'mg').empty()",
+            "(parameter[0].value ~ 2.5 'mg').not()",
+            "(parameter[0].value > parameter[2].value).empty()",
+            "(parameter[2].value <= parameter[0].value).empty()",
+            "(parameter[0].value + 1 'mg').empty()",
+            "(parameter[0].value * 2).empty()",
+            "parameter[0].value.toQuantity('g').empty()",
+            "parameter[0].value.comparable(2 'mg').not()",
+            "parameter[2].value.unit = 'milligrams'",
+            "parameter[2].value.code = 'mg'",
+            "parameter[2].value = 0.0025 'g'",
+            "(parameter[2].value + 1 'g').unit = 'mg'",
+            "(parameter[2].value / 2).unit = 'mg'",
+            "(2 * parameter[2].value).unit = 'mg'",
+            "(parameter[2].value * 2) is System.Quantity",
+            "(parameter[3].value = 2.5 'mg').empty()",
+            "(parameter[3].value ~ 2.5 'mg').not()",
+            "(parameter[3].value + 1 'mg').empty()",
+            "parameter[4].value.unit.empty()",
+            "parameter[4].value = 0.005 'g'",
+            "(@2024-01-01 + parameter[5].value).empty()",
+            "(1 year + 1 year).unit = 'years'",
+            "(2 months - 1 month).unit = 'month'",
+            "(1 day * 2).unit = 'days'",
+            "(2 '{tablets}' + 1).unit = '{tablets}'",
+            "(1 + 2 '{tablets}').unit = '{tablets}'",
+        ] {
+            let result = engine
+                .evaluate(expression, &context)
+                .await
+                .unwrap_or_else(|e| panic!("{expression}: {e}"));
+            assert_eq!(
+                result.value.first().and_then(|v| v.as_boolean()),
+                Some(true),
+                "{expression}: {:?}",
+                result.value
+            );
+        }
+    }
+}

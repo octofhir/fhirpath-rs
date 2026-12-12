@@ -53,17 +53,17 @@ impl SubtractOperatorEvaluator {
 
             // Decimal subtraction
             (FhirPathValue::Decimal(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
-                Ok(Some(FhirPathValue::decimal(*l - *r)))
+                Ok(l.checked_sub(*r).map(FhirPathValue::decimal))
             }
 
             // Integer - Decimal = Decimal
             (FhirPathValue::Integer(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
                 let left_decimal = Decimal::from(*l);
-                Ok(Some(FhirPathValue::decimal(left_decimal - *r)))
+                Ok(left_decimal.checked_sub(*r).map(FhirPathValue::decimal))
             }
             (FhirPathValue::Decimal(l, _, _), FhirPathValue::Integer(r, _, _)) => {
                 let right_decimal = Decimal::from(*r);
-                Ok(Some(FhirPathValue::decimal(*l - right_decimal)))
+                Ok(l.checked_sub(right_decimal).map(FhirPathValue::decimal))
             }
 
             // Quantity subtraction: commensurable units, in the finer unit

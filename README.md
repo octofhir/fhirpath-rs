@@ -153,11 +153,11 @@ The engine tracks FHIRPath 3.x (STU3, with the 3.1 CI build in [`spec/`](spec/))
 
 | Official suite | Total | Executed | Passed | Passed among executed |
 |---|---:|---:|---:|---:|
-| [R5](TEST_COVERAGE_OFFICIAL_R5.md) | 1,925 | 1,874 | 1,805 | 96.3% |
-| [R6](TEST_COVERAGE_OFFICIAL_R6.md) | 1,921 | 1,870 | 1,801 | 96.3% |
+| [R5](TEST_COVERAGE_OFFICIAL_R5.md) | 1,925 | 1,874 | 1,816 | 96.9% |
+| [R6](TEST_COVERAGE_OFFICIAL_R6.md) | 1,921 | 1,870 | 1,812 | 96.9% |
 
-The pass rate across all cases is 93.8% for each version when the 51 separately
-run stress tests are included in the denominator. Each standard run has 36
+The pass rate across all cases is 94.3% for each version when the 51 separately
+run stress tests are included in the denominator. Each standard run has 25
 mismatches and 33 errors. See the [test methodology](test-cases/official/) for
 input verification and terminology fixtures.
 
@@ -168,6 +168,11 @@ with format codes, regex flags, and quantities per the 3.1 unit rules: UCUM arit
 (`3 'm' + 3 'cm'` is `303 'cm'`, `12 'cm' * 3 'cm'` is `36 'cm2'`), `toQuantity(unit)`,
 calendar/UCUM time units in equality and equivalence (`1 year = 12 months`), and
 `%rootResource`.
+
+For FHIR quantities, `unit` is display text. UCUM conversion uses `code` with
+`system = 'http://unitsofmeasure.org'`. For example, a weight labeled `lbs` with
+code `[lb_av]` keeps its original label on navigation. Arithmetic uses the code.
+Two quantities with only a display unit can compare when their labels match.
 The `%factory` API follows the FHIR API Incubator, and the SQL on FHIR functions
 `getResourceKey()` / `getReferenceKey()` are available behind the `sql-on-fhir` feature.
 

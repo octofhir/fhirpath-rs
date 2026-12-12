@@ -151,11 +151,7 @@ fn units_are_equivalent(unit1: &str, unit2: &str) -> bool {
     let is_kg1 = kg_variants.contains(&unit1);
     let is_kg2 = kg_variants.contains(&unit2);
 
-    if is_kg1 && is_kg2 {
-        return true;
-    }
-
-    false
+    is_kg1 && is_kg2
 }
 
 /// Map UCUM time units to FHIRPath calendar units for equivalence checking.
@@ -285,6 +281,68 @@ pub fn combine_units(left: &str, right: &str, divide: bool) -> String {
     render_unit_terms(&terms)
 }
 
+/// FHIR display text and codes from other systems may be compared with
+/// identical labels or codes, but do not participate in UCUM conversions.
+#[derive(PartialEq)]
+enum OpaqueUnit<'a> {
+    Display(&'a str),
+    Code(Option<&'a str>, &'a str),
+}
+
+fn opaque_unit(value: &FhirPathValue) -> Option<OpaqueUnit<'_>> {
+    let FhirPathValue::Quantity {
+        unit,
+        code,
+        system,
+        type_info,
+        ..
+    } = value
+    else {
+        return None;
+    };
+    if type_info.namespace.as_deref() != Some("FHIR") {
+        return None;
+    }
+    match (system.as_deref(), code.as_deref()) {
+        (Some("http://unitsofmeasure.org"), Some(_)) => None,
+        (system, Some(code)) => Some(OpaqueUnit::Code(system, code)),
+        (_, None) => unit.as_deref().map(OpaqueUnit::Display),
+    }
+}
+
+pub(crate) fn comparable_unit_sources(left: &FhirPathValue, right: &FhirPathValue) -> bool {
+    opaque_unit(left) == opaque_unit(right)
+}
+
+/// Computed quantities have a System unit, without a FHIR display label or
+/// source precision metadata. Calendar units agree with the new amount.
+pub(crate) fn computed_quantity(base: &FhirPathValue, value: Decimal) -> Option<FhirPathValue> {
+    let FhirPathValue::Quantity {
+        unit,
+        code,
+        system,
+        ucum_unit,
+        calendar_unit,
+        ..
+    } = base
+    else {
+        return None;
+    };
+    if let Some(calendar) = calendar_unit {
+        return Some(FhirPathValue::calendar_quantity(value, *calendar));
+    }
+    Some(FhirPathValue::Quantity {
+        value,
+        unit: code.as_ref().or(unit.as_ref()).cloned(),
+        code: code.clone(),
+        system: system.clone(),
+        ucum_unit: ucum_unit.clone(),
+        calendar_unit: None,
+        type_info: crate::core::types::quantity_type_info(),
+        primitive_element: None,
+    })
+}
+
 /// A UCUM definite duration (`'wk'`, `'d'`, `'h'`, `'min'`, `'s'`, `'ms'`) as the matching
 /// calendar duration, for date/time arithmetic, where they behave the same (FHIRPath
 /// §1.6.7.1: `@1973-12-25 + 1 'd'` is `@1973-12-26`). `'a'` and `'mo'` are not calendar
@@ -297,6 +355,7 @@ pub fn definite_duration_as_calendar(value: &FhirPathValue) -> std::borrow::Cow<
         calendar_unit: None,
         ..
     } = value
+        && opaque_unit(value).is_none()
         && let Some(ucum) = code.as_deref().or(unit.as_deref())
         && let Some(calendar) = ucum_to_calendar_unit(ucum)
         && !matches!(calendar, CalendarUnit::Year | CalendarUnit::Month)
@@ -423,6 +482,10 @@ pub fn has_special_unit(quantity: &FhirPathValue) -> bool {
         .is_some_and(|eval| eval.special.is_some())
 }
 
+pub(crate) fn unsupported_arithmetic_unit(quantity: &FhirPathValue) -> bool {
+    opaque_unit(quantity).is_some() || has_special_unit(quantity)
+}
+
 /// `left + right` (or `left - right`) for two quantities (FHIRPath §1.6.6.3, FHIR-56190):
 /// units must be commensurable, and the result is in the more granular of the two units
 /// (`3 'm' + 3 'cm'` is `303 'cm'`). Calendar years and months only combine with the same
@@ -437,7 +500,7 @@ pub fn add_quantities(
     else {
         return None;
     };
-    if has_special_unit(left) || has_special_unit(right) {
+    if unsupported_arithmetic_unit(left) || unsupported_arithmetic_unit(right) {
         return None;
     }
     let combine = |a: Decimal, b: Decimal| {
@@ -466,21 +529,23 @@ pub fn add_quantities(
             let factor = convert_ucum_quantity(Decimal::ONE, &left_unit, &right_unit)
                 .ok()?
                 .value;
-            if factor >= Decimal::ONE {
-                (right, combine(lv.checked_mul(factor)?, *rv)?)
+            if factor == Decimal::ONE {
+                // Prefer the annotated unit over bare unity on a scale tie.
+                let base = if left_unit == "1" { right } else { left };
+                (base, combine(*lv, *rv)?)
+            } else if factor > Decimal::ONE {
+                (right, combine(lv.checked_mul(factor)?.normalize(), *rv)?)
             } else {
                 let back = convert_ucum_quantity(Decimal::ONE, &right_unit, &left_unit)
                     .ok()?
                     .value;
-                (left, combine(*lv, rv.checked_mul(back)?)?)
+                (left, combine(*lv, rv.checked_mul(back)?.normalize())?)
             }
         }
     };
     let FhirPathValue::Quantity {
         unit,
         code,
-        system,
-        ucum_unit,
         calendar_unit,
         ..
     } = base
@@ -507,16 +572,7 @@ pub fn add_quantities(
     {
         return Some(FhirPathValue::calendar_quantity(value, calendar));
     }
-    Some(FhirPathValue::Quantity {
-        value,
-        unit: unit.clone(),
-        code: code.clone(),
-        system: system.clone(),
-        ucum_unit: ucum_unit.clone(),
-        calendar_unit: *calendar_unit,
-        type_info: crate::core::types::quantity_type_info(),
-        primitive_element: None,
-    })
+    computed_quantity(base, value)
 }
 
 /// What two quantities are compared for. Equality and ordering keep calendar years and
@@ -699,11 +755,14 @@ pub fn compare_quantities(
     .map(|(l, r)| l.cmp(&r)))
 }
 
-/// Order Quantity values using their codes when present, with the unit as a fallback.
+/// Order quantities within a compatible unit system.
 pub(crate) fn compare_quantity_values(
     left: &FhirPathValue,
     right: &FhirPathValue,
 ) -> Option<std::cmp::Ordering> {
+    if !comparable_unit_sources(left, right) {
+        return None;
+    }
     let (
         FhirPathValue::Quantity {
             value: left_value,
@@ -844,6 +903,9 @@ pub fn are_quantities_equal_with_codes(
 /// the source's system and the unit is then renamed (`7 days.toQuantity('wk')` is
 /// `1 'wk'`). `None` when the units are not commensurable.
 pub fn quantity_to_unit(quantity: &FhirPathValue, target: &str) -> Option<FhirPathValue> {
+    if opaque_unit(quantity).is_some() {
+        return None;
+    }
     let FhirPathValue::Quantity {
         value,
         unit,

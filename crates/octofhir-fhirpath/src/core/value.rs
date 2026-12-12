@@ -140,7 +140,7 @@ pub mod utils {
             .and_then(|s| s.as_str())
             .map(|s| s.to_string());
 
-        FhirPathValue::quantity_with_components(value, unit_display, code, system)
+        FhirPathValue::fhir_quantity(value, unit_display, code, system)
     }
 
     /// Convert a JsonValue to a FhirPathValue

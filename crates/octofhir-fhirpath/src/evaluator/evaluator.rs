@@ -1335,6 +1335,7 @@ impl Evaluator {
                     code,
                     system,
                     primitive_element,
+                    type_info,
                     ..
                 } => {
                     // A Quantity's elements. A Quantity read from a resource
@@ -1357,8 +1358,7 @@ impl Evaluator {
                             None
                         }
                         "unit" => unit.as_ref(),
-                        // A quantity literal (`5 'mg'`) has a unit but no
-                        // separate code: its code is the unit.
+                        "code" if type_info.namespace.as_deref() == Some("FHIR") => code.as_ref(),
                         "code" => code.as_ref().or(unit.as_ref()),
                         "system" => system.as_ref(),
                         _ => None,
@@ -1799,7 +1799,7 @@ impl Evaluator {
                             type_name: mapped_type.to_string(),
                             singleton: Some(!property_value.is_array()),
                             namespace: Some("FHIR".to_string()),
-                            name: Some(mapped_type.to_lowercase()),
+                            name: Some(mapped_type.to_string()),
                             is_empty: Some(false),
                         }
                     };
@@ -2039,9 +2039,9 @@ impl Evaluator {
                             {
                                 // Convert FHIR Quantity JSON to FhirPathValue::Quantity
                                 if let Some(quantity_value) =
-                                    self.extract_quantity_from_json(element).await
+                                    FhirPathValue::quantity_from_node(element, &element_type_info)
                                 {
-                                    Self::typed_quantity(quantity_value, &element_type_info)
+                                    quantity_value
                                 } else {
                                     // If quantity extraction fails, fall back to Resource
                                     FhirPathValue::Resource(
@@ -2099,9 +2099,9 @@ impl Evaluator {
                     {
                         // Convert FHIR Quantity JSON to FhirPathValue::Quantity
                         if let Some(quantity_value) =
-                            self.extract_quantity_from_json(property_value).await
+                            FhirPathValue::quantity_from_node(property_value, &element_type_info)
                         {
-                            results.push(Self::typed_quantity(quantity_value, &element_type_info));
+                            results.push(quantity_value);
                         } else {
                             // If quantity extraction fails, fall back to Resource
                             let fhir_value = FhirPathValue::Resource(
@@ -2196,122 +2196,6 @@ impl Evaluator {
             std::sync::Arc::new(property_type_info),
             None,
         ))
-    }
-
-    /// Give a Quantity read from a FHIR element that element's (FHIR) type, so
-    /// `is(FHIR.Quantity)` and `type()` see a FHIR.Quantity rather than a System.Quantity.
-    fn typed_quantity(
-        mut quantity: FhirPathValue,
-        element_type_info: &std::sync::Arc<crate::core::model_provider::TypeInfo>,
-    ) -> FhirPathValue {
-        if let FhirPathValue::Quantity { type_info, .. } = &mut quantity
-            && element_type_info.namespace.as_deref() == Some("FHIR")
-        {
-            *type_info = element_type_info.clone();
-        }
-        quantity
-    }
-
-    /// Extract quantity value from FHIR Quantity JSON with UCUM unit parsing support
-    async fn extract_quantity_from_json(
-        &self,
-        json: &crate::core::node::FhirNode,
-    ) -> Option<FhirPathValue> {
-        // Handle both numeric and string values in FHIR JSON
-        let value = json.get("value")?.as_decimal()?;
-
-        // Get unit information with UCUM support
-        let unit = json.get("unit").and_then(|u| u.as_str()).unwrap_or("");
-        let code = json.get("code").and_then(|c| c.as_str()).unwrap_or("");
-        let system = json.get("system").and_then(|s| s.as_str()).unwrap_or("");
-
-        // Determine display unit (prefer human-readable unit)
-        let display_unit = if !unit.is_empty() {
-            Some(unit.to_string())
-        } else if !code.is_empty() {
-            Some(code.to_string())
-        } else {
-            None
-        };
-
-        // Determine canonical code/system for UCUM handling
-        let mut canonical_code = if !code.is_empty() {
-            Some(code.to_string())
-        } else {
-            None
-        };
-
-        let unit_for_detection = if !code.is_empty() { code } else { unit };
-        if canonical_code.is_none()
-            && (system == "http://unitsofmeasure.org"
-                || self.looks_like_ucum_unit(unit_for_detection))
-        {
-            let normalized = self.normalize_ucum_unit(unit_for_detection);
-            if !normalized.is_empty() {
-                canonical_code = Some(normalized);
-            }
-        }
-
-        let mut quantity = FhirPathValue::quantity_with_components(
-            value,
-            display_unit,
-            canonical_code,
-            if system.is_empty() {
-                None
-            } else {
-                Some(system.to_string())
-            },
-        );
-        if let Some(crate::core::node::FhirNode::Decimal(_, source)) = json.get("value")
-            && let FhirPathValue::Quantity {
-                primitive_element, ..
-            } = &mut quantity
-        {
-            let mut element = crate::core::WrappedPrimitiveElement::new();
-            element.numeric_source = Some(source.clone());
-            *primitive_element = Some(element);
-        }
-        Some(quantity)
-    }
-
-    /// Check if a unit string looks like a UCUM unit
-    fn looks_like_ucum_unit(&self, unit: &str) -> bool {
-        // Common UCUM patterns
-        unit.contains("/") || // Division like "mg/dL"
-        unit.contains(".") || // Multiplication like "kg.m"
-        unit.contains("^") || // Exponentiation like "m^2"
-        unit.contains("{") || // Special units like "{score}"
-        ["kg", "g", "mg", "L", "mL", "m", "cm", "mm", "s", "min", "h", "d", "wk", "mo", "a"].contains(&unit) ||
-        unit.starts_with('[') && unit.ends_with(']') // Custom units like "[lb_av]"
-    }
-
-    /// Normalize UCUM units to standard form
-    fn normalize_ucum_unit(&self, unit: &str) -> String {
-        // Basic UCUM normalization - could be enhanced with a full UCUM parser
-        match unit {
-            // Common weight units
-            "kilogram" | "kilograms" => "kg",
-            "gram" | "grams" => "g",
-            "milligram" | "milligrams" => "mg",
-            // Common volume units
-            "liter" | "liters" | "litre" | "litres" => "L",
-            "milliliter" | "milliliters" | "millilitre" | "millilitres" => "mL",
-            // Common length units
-            "meter" | "meters" | "metre" | "metres" => "m",
-            "centimeter" | "centimeters" | "centimetre" | "centimetres" => "cm",
-            "millimeter" | "millimeters" | "millimetre" | "millimetres" => "mm",
-            // Common time units
-            "second" | "seconds" => "s",
-            "minute" | "minutes" => "min",
-            "hour" | "hours" => "h",
-            "day" | "days" => "d",
-            "week" | "weeks" => "wk",
-            "month" | "months" => "mo",
-            "year" | "years" => "a",
-            // Already normalized or unknown - pass through
-            _ => unit,
-        }
-        .to_string()
     }
 
     /// Wrap JSON with type info for choice types, handling primitive elements

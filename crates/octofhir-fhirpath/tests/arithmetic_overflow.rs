@@ -41,3 +41,32 @@ async fn decimal_multiplication_overflow_propagates_empty_through_aggregate() {
         Some(true)
     );
 }
+
+#[tokio::test]
+async fn decimal_overflow_returns_empty_for_addition_subtraction_and_division() {
+    use octofhir_fhirpath::FhirPathValue;
+    use rust_decimal::Decimal;
+    let engine = test_engine().await;
+    let context = test_context();
+    context.set_variable("large".into(), FhirPathValue::decimal(Decimal::MAX));
+    context.set_variable("small".into(), FhirPathValue::decimal(Decimal::MIN));
+    context.set_variable("tiny".into(), FhirPathValue::decimal(Decimal::new(1, 28)));
+    context.set_variable(
+        "weight".into(),
+        FhirPathValue::quoted_quantity(Decimal::MAX, Some("g".into())),
+    );
+    for expression in [
+        "%large + 1",
+        "1 + %large",
+        "%large + 1.0",
+        "%small - 1",
+        "1 - %small",
+        "%small - 1.0",
+        "%large / 0.1",
+        "8 / %tiny",
+        "%weight / 0.1",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert!(result.value.is_empty(), "{expression}: {:?}", result.value);
+    }
+}
