@@ -280,7 +280,11 @@ None currently.
 
 ## Remaining differences
 
-Actual failures stay counted above; classifications do not turn them into passes.
+The totals above include all mismatches and errors.
+
+- implementation — 34
+- specification — 2
+- test — 22
 
 | Case | Cause | Explanation | Reference |
 |---|---|---|---|
@@ -289,59 +293,59 @@ Actual failures stay counted above; classifications do not turn them into passes
 | testDistinct/testDistinct29 | test | FHIRPath 3.x says false and empty equality both mean distinct items. These tests expect empty for dates of different precisions. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#distinct--collection) |
 | testDistinct/testDistinct36 | test | FHIRPath 3.x says false and empty equality both mean distinct items. These tests expect empty for dates of different precisions. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#distinct--collection) |
 | testGreaterThan/testGreaterThan29 | test | FHIRPath 3.x defines calendar-to-calendar conversion factors. The snapshot expects empty for these comparisons between calendar units. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#comparison) |
-| testLargeExponents/testLargeExponentQtyEqualOtherUnit | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyEqualSameUnit | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyEquivalentOtherUnit | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyEquivalentSameUnit | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyLessOtherUnit | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyGreaterSameUnit | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyToString | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyTimes | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyDivide | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyLowBoundary | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyEqualOtherUnitElement | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentQtyToStringElement | unclassified | Needs investigation | — |
-| testLargeExponents/testSmallExponentQtyEquivalentSameUnit | unclassified | Needs investigation | — |
-| testLargeExponents/testSmallExponentQtyToString | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecPlus | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecMinus | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecTimes | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecDivide | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecDiv | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecMod | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecRound | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecLowBoundary | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecHighBoundary | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecEqual | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecEquivalent | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDecGreater | unclassified | Needs investigation | — |
-| testLargeExponents/testSmallExponentDecEquivalent | unclassified | Needs investigation | — |
-| testLargeExponents/testSmallExponentDecPlus | unclassified | Needs investigation | — |
-| testLargeExponents/testLargeExponentDateAdd | unclassified | Needs investigation | — |
-| testLargeExponents/testHugeRoundPrecision | unclassified | Needs investigation | — |
-| testLargeExponents/testNegativeRoundPrecision | unclassified | Needs investigation | — |
-| testLargeExponents/testHugeQtyLowBoundaryPrecision | unclassified | Needs investigation | — |
-| testLargeExponents/testNegativeQtyHighBoundaryPrecision | unclassified | Needs investigation | — |
+| testLargeExponents/testLargeExponentQtyEqualOtherUnit | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyEqualSameUnit | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyEquivalentOtherUnit | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyEquivalentSameUnit | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyLessOtherUnit | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyGreaterSameUnit | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyToString | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyTimes | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyDivide | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyLowBoundary | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyEqualOtherUnitElement | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentQtyToStringElement | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testSmallExponentQtyEquivalentSameUnit | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testSmallExponentQtyToString | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecPlus | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecMinus | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecTimes | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecDivide | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecDiv | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecMod | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecRound | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecLowBoundary | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecHighBoundary | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecEqual | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecEquivalent | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDecGreater | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testSmallExponentDecEquivalent | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testSmallExponentDecPlus | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testLargeExponentDateAdd | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testHugeRoundPrecision | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testNegativeRoundPrecision | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testHugeQtyLowBoundaryPrecision | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
+| testLargeExponents/testNegativeQtyHighBoundaryPrecision | implementation | The input contains a number outside the supported Decimal range. Exact JSON parsing rejects the resource before evaluation. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx) |
 | testLessOrEqual/testLessOrEqual28 | test | FHIRPath 3.x defines calendar-to-calendar conversion factors. The snapshot expects empty for these comparisons between calendar units. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#comparison) |
 | testLessThan/testLessThan29 | test | FHIRPath 3.x defines calendar-to-calendar conversion factors. The snapshot expects empty for these comparisons between calendar units. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#comparison) |
-| testQuantityArithmetic/testQuantityArithmetic30 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic34 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic35 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic36 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic37 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic38 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic39 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic42 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic43 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic44 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic45 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic54 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic55 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic56 | unclassified | Needs investigation | — |
-| testSystemQuantity/testSystemQuantity16 | unclassified | Needs investigation | — |
-| testSystemQuantity/testSystemQuantity19 | unclassified | Needs investigation | — |
-| testSystemQuantity/testSystemQuantity20 | unclassified | Needs investigation | — |
-| testTypes/testStringDateTimeToDate | unclassified | Needs investigation | — |
+| testQuantityArithmetic/testQuantityArithmetic30 | test | FHIRPath 3.x requires explicit conversion between calendar years and months for addition. The snapshot expects an implicit conversion. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic34 | test | Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic35 | test | Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic36 | test | Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic37 | test | Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic38 | test | Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic39 | test | Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic42 | test | Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic43 | test | Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic44 | test | Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic45 | test | Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testQuantityArithmetic/testQuantityArithmetic54 | test | The numeric operand converts to unit '1'. FHIRPath quantity equality is empty for incommensurable units. The snapshot expects a Boolean. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#quantity-equality) |
+| testQuantityArithmetic/testQuantityArithmetic55 | test | The numeric operand converts to unit '1'. FHIRPath quantity equality is empty for incommensurable units. The snapshot expects a Boolean. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#quantity-equality) |
+| testQuantityArithmetic/testQuantityArithmetic56 | test | The numeric operand converts to unit '1'. FHIRPath quantity equality is empty for incommensurable units. The snapshot expects a Boolean. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#quantity-equality) |
+| testSystemQuantity/testSystemQuantity16 | test | FHIRPath 3.x expresses a mixed calendar and UCUM time sum in calendar units. The snapshot expects a UCUM code. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
+| testSystemQuantity/testSystemQuantity19 | specification | The engine parses 'year' as a calendar keyword in quantity strings. The snapshot expects UCUM 'a' and notes that interpretation is under discussion. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#fn-toquantity) |
+| testSystemQuantity/testSystemQuantity20 | specification | The engine parses 'year' as a calendar keyword in quantity strings. The snapshot expects UCUM 'a' and notes that interpretation is under discussion. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#fn-toquantity) |
+| testTypes/testStringDateTimeToDate | implementation | The engine currently accepts date-time strings in toDate(). The default FHIRPath string format accepts a date without a time. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/spec/%C2%A71.5.5.4.2-todate-format-string-date.md) |
 
 ## Summary
 
@@ -354,5 +358,5 @@ The engine passed **94.3% of the cases in this report**, including any skipped c
 
 ---
 
-*Report generated on: 2026-12-12 21:19:16*
+*Report generated on: 2026-12-12 21:23:15*
 *Command: `just test-official-r5` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --official r5`*

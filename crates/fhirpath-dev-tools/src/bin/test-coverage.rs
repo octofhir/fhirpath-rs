@@ -31,13 +31,17 @@ static HEAP: cap::Cap<std::alloc::System> = cap::Cap::new(std::alloc::System, 12
 
 // Integration test runner functionality
 mod integration_test_runner {
+    use fhirpath_dev_tools::conformance::{
+        FailureClassification, classify_failure, classify_input_error,
+    };
     use fhirpath_dev_tools::test_support::{
-        TestCase, TestSuite, TypeMismatch, compare_results, compare_results_unordered,
+        InputCache, TestCase, TestSuite, TypeMismatch, compare_results, compare_results_unordered,
         verify_output_types, verify_output_types_unordered,
     };
     use octofhir_fhir_model::FhirVersion;
     use octofhir_fhirpath::FhirPathValue;
     use octofhir_fhirpath::ModelProvider;
+    use octofhir_fhirpath::core::node::FhirNode;
     use octofhir_fhirpath::core::trace::create_cli_provider;
     use octofhir_fhirpath::{Collection, FhirPathEngine};
     use octofhir_fhirschema::create_validation_provider_from_embedded;
@@ -61,6 +65,30 @@ mod integration_test_runner {
         Skipped { reason: String },
     }
 
+    /// Store the cause with this observation so a new error on a known
+    /// mismatch cannot inherit that mismatch's classification.
+    #[derive(Debug, Clone)]
+    pub struct Difference {
+        pub suite: String,
+        pub name: String,
+        pub cause: Option<&'static FailureClassification>,
+    }
+
+    impl Difference {
+        pub fn new(suite: &str, name: &str, result: &TestResult) -> Option<Self> {
+            let cause = match result {
+                TestResult::Failed { .. } => classify_failure(suite, name),
+                TestResult::Error { error } => classify_input_error(error),
+                TestResult::Passed | TestResult::Skipped { .. } => return None,
+            };
+            Some(Self {
+                suite: suite.into(),
+                name: name.into(),
+                cause,
+            })
+        }
+    }
+
     /// Statistics for test run results
     #[derive(Debug, Clone, Default)]
     pub struct TestStats {
@@ -69,7 +97,7 @@ mod integration_test_runner {
         pub failed: usize,
         pub errored: usize,
         pub skipped: usize,
-        pub failure_cases: Vec<(String, String)>,
+        pub failure_cases: Vec<Difference>,
         pub error_details: Vec<String>, // Store first few error messages for debugging
     }
 
@@ -90,8 +118,7 @@ mod integration_test_runner {
         #[allow(dead_code)]
         registry: Arc<octofhir_fhirpath::FunctionRegistry>,
         model_provider: Arc<dyn ModelProvider + Send + Sync>,
-        input_cache: HashMap<String, Value>,
-        raw_input_cache: HashMap<String, octofhir_fhirpath::core::node::FhirNode>,
+        input_cache: InputCache,
         base_path: PathBuf,
         verbose: bool,
         strict_casts: bool,
@@ -149,8 +176,7 @@ mod integration_test_runner {
                 engine,
                 registry,
                 model_provider,
-                input_cache: HashMap::new(),
-                raw_input_cache: HashMap::new(),
+                input_cache: InputCache::default(),
                 base_path: PathBuf::from("."),
                 verbose: false,
                 strict_casts: false,
@@ -193,62 +219,6 @@ mod integration_test_runner {
                 .map_err(|e| format!("Failed to parse test suite JSON: {e}"))?;
 
             Ok(suite)
-        }
-
-        /// Load input data from a file (with caching)
-        fn load_input_data(&mut self, filename: &str) -> Result<Value, Box<dyn std::error::Error>> {
-            if let Some(cached) = self.input_cache.get(filename) {
-                return Ok(cached.clone());
-            }
-
-            // Try multiple possible paths for input files; the suite set's own inputs win
-            let possible_paths = vec![
-                self.base_path.join("input").join(filename),
-                PathBuf::from("test-cases/input").join(filename),
-                PathBuf::from("input").join(filename),
-            ];
-
-            let mut content = None;
-            let mut used_path = None;
-
-            for path in &possible_paths {
-                if let Ok(file_content) = fs::read_to_string(path) {
-                    content = Some(file_content);
-                    used_path = Some(path.clone());
-                    break;
-                }
-            }
-
-            let content = content.ok_or_else(|| {
-                format!(
-                    "Failed to find input file {} in any of: {}",
-                    filename,
-                    possible_paths
-                        .iter()
-                        .map(|p| p.display().to_string())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            })?;
-
-            self.raw_input_cache.insert(
-                filename.to_string(),
-                octofhir_fhirpath::core::node::FhirNode::parse_json(&content)?,
-            );
-            let json_value: Value = serde_json::from_str(&content)
-                .map_err(|e| format!("Failed to parse JSON in {filename}: {e}"))?;
-
-            if self.verbose {
-                println!(
-                    "Loaded input file {} from {}",
-                    filename,
-                    used_path.unwrap().display()
-                );
-            }
-
-            self.input_cache
-                .insert(filename.to_string(), json_value.clone());
-            Ok(json_value)
         }
 
         /// Convert expected JSON value to FhirPathValue for comparison
@@ -322,7 +292,7 @@ mod integration_test_runner {
         async fn static_context_type(
             &self,
             test: &TestCase,
-            input_data: &Value,
+            input_data: &FhirNode,
         ) -> Option<octofhir_fhir_model::TypeInfo> {
             let type_name = match test.context_type.as_deref() {
                 Some(declared) => declared.split('|').next()?.trim().to_string(),
@@ -343,8 +313,7 @@ mod integration_test_runner {
                     reason: "disabled".into(),
                 };
             }
-            // mode="custom" groups exercise Java RI extensions that are neither FHIRPath
-            // nor FHIR (e.g. the documentFunctions group).
+            // Run supported document functions and report any other custom groups as skipped.
             if test.mode.as_deref() == Some("custom")
                 && !test.testing.as_deref().is_some_and(|name| {
                     octofhir_fhirpath::evaluator::functions::document::DOCUMENT_FUNCTIONS
@@ -362,7 +331,10 @@ mod integration_test_runner {
 
             // Load input data - use same logic as test-runner.rs
             let input_data = if let Some(ref filename) = test.inputfile {
-                match self.load_input_data(filename) {
+                match self
+                    .input_cache
+                    .load(&self.base_path, filename, self.verbose)
+                {
                     Ok(json_data) => json_data,
                     Err(e) => {
                         return TestResult::Error {
@@ -371,9 +343,9 @@ mod integration_test_runner {
                     }
                 }
             } else if let Some(ref input_val) = test.input {
-                input_val.clone()
+                FhirNode::from_json(input_val)
             } else {
-                serde_json::Value::Null
+                FhirNode::Null
             };
 
             // Check if this is an analyzer category test - run analyzer-only execution
@@ -500,15 +472,7 @@ mod integration_test_runner {
                 };
             }
 
-            // Convert input_data to FhirPathValue and create context - same as test-runner
-            let input_value = match test
-                .inputfile
-                .as_ref()
-                .and_then(|name| self.raw_input_cache.get(name))
-            {
-                Some(node) => octofhir_fhirpath::FhirPathValue::resource_from_node(node.clone()),
-                None => octofhir_fhirpath::FhirPathValue::resource(input_data),
-            };
+            let input_value = FhirPathValue::resource_from_node(input_data);
             let input_collection = octofhir_fhirpath::Collection::single(input_value);
             let context = octofhir_fhirpath::EvaluationContext::new(
                 input_collection,
@@ -748,11 +712,7 @@ mod integration_test_runner {
             });
             for test in &suite.tests {
                 let result = &results[&test.name];
-                if matches!(result, TestResult::Failed { .. } | TestResult::Error { .. }) {
-                    stats
-                        .failure_cases
-                        .push((suite.name.clone(), test.name.clone()));
-                }
+                let difference = Difference::new(&suite.name, &test.name, result);
                 if let Some(out) = failures_out.as_mut() {
                     let detail = match result {
                         TestResult::Failed { expected, actual } => {
@@ -767,10 +727,13 @@ mod integration_test_runner {
                             "name": test.name,
                             "expression": test.expression,
                             "detail": detail,
-                            "classification": fhirpath_dev_tools::conformance::classify_failure(&suite.name, &test.name),
+                            "classification": difference.as_ref().and_then(|d|d.cause),
                         });
                         let _ = writeln!(out, "{line}");
                     }
+                }
+                if let Some(difference) = difference {
+                    stats.failure_cases.push(difference);
                 }
                 match result {
                     TestResult::Passed => stats.passed += 1,
@@ -1080,10 +1043,12 @@ fn ensure_classifications(results: &[(String, TestStats, Option<String>)]) -> Re
             stats.failure_cases.len() == stats.failed + stats.errored,
             "Unclassified suite failure: {file}"
         );
-        for (suite, name) in &stats.failure_cases {
+        for difference in &stats.failure_cases {
             anyhow::ensure!(
-                fhirpath_dev_tools::conformance::classify_failure(suite, name).is_some(),
-                "Unclassified difference: {suite}/{name}"
+                difference.cause.is_some(),
+                "Unclassified difference: {}/{}",
+                difference.suite,
+                difference.name
             );
         }
     }
@@ -1426,9 +1391,23 @@ Translation against the [HL7 R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/c
         .flat_map(|(_, stats, _)| &stats.failure_cases)
         .collect();
     if !failures.is_empty() {
-        report.push_str("## Remaining differences\n\nActual failures stay counted above; classifications do not turn them into passes.\n\n| Case | Cause | Explanation | Reference |\n|---|---|---|---|\n");
-        for (suite, name) in failures {
-            match fhirpath_dev_tools::conformance::classify_failure(suite, name) {
+        report.push_str(
+            "## Remaining differences\n\nThe totals above include all mismatches and errors.\n\n",
+        );
+        let mut causes = std::collections::BTreeMap::new();
+        for difference in &failures {
+            let key = difference
+                .cause
+                .map_or("unclassified", |c| c.cause.as_str());
+            *causes.entry(key).or_insert(0usize) += 1;
+        }
+        for (cause, count) in causes {
+            report.push_str(&format!("- {cause} — {count}\n"));
+        }
+        report.push_str("\n| Case | Cause | Explanation | Reference |\n|---|---|---|---|\n");
+        for difference in failures {
+            let (suite, name) = (&difference.suite, &difference.name);
+            match difference.cause {
                 Some(cause) => report.push_str(&format!(
                     "| {suite}/{name} | {} | {} | [source]({}) |\n",
                     cause.cause,
@@ -1487,16 +1466,38 @@ mod compliance_gate_tests {
 
     #[test]
     fn classifications_explain_failures_without_hiding_new_ones() {
+        use super::integration_test_runner::{Difference, TestResult};
+        let mismatch = TestResult::Failed {
+            expected: serde_json::Value::Null,
+            actual: serde_json::Value::Bool(false),
+        };
+        let known = |result: &TestResult| {
+            Difference::new("testDistinct", "testDistinct29", result).unwrap()
+        };
         let mut stats = TestStats {
             total: 1,
             failed: 1,
-            failure_cases: vec![("testDistinct".into(), "testDistinct29".into())],
+            failure_cases: vec![known(&mismatch)],
             ..Default::default()
         };
         assert!(ensure_classifications(&suite(stats.clone())).is_ok());
         assert!(ensure_compliance(&suite(stats.clone()), 1).is_err());
-        stats.failure_cases[0].1 = "newRegression".into();
+        stats.failure_cases[0] =
+            Difference::new("testDistinct", "newRegression", &mismatch).unwrap();
         assert!(ensure_classifications(&suite(stats.clone())).is_err());
+        stats.failed = 0;
+        stats.errored = 1;
+        stats.failure_cases[0] = known(&TestResult::Error {
+            error: "HTTP 400".into(),
+        });
+        assert!(ensure_classifications(&suite(stats.clone())).is_err());
+        let error = "Failed to load input from a.json: Failed to parse JSON in path/a.json: \
+            JSON decimal exceeds supported precision";
+        stats.failure_cases[0] = known(&TestResult::Error {
+            error: error.into(),
+        });
+        assert!(ensure_classifications(&suite(stats.clone())).is_ok());
+        assert!(ensure_compliance(&suite(stats.clone()), 1).is_err());
         stats.failure_cases.clear();
         assert!(ensure_classifications(&suite(stats)).is_err());
     }

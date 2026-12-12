@@ -27,6 +27,23 @@ pub fn classify_failure(suite: &str, name: &str) -> Option<&'static FailureClass
     CLASSIFICATIONS.get(&format!("{suite}/{name}"))
 }
 
+/// A failure to load an input is independent of the expression. Classify
+/// this specific parser limitation only while it is the actual failure.
+pub fn classify_input_error(error: &str) -> Option<&'static FailureClassification> {
+    const NOTE: &str = "The input contains a number outside the supported Decimal range. \
+        Exact JSON parsing rejects the resource before evaluation.";
+    const SOURCE: &str = "https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/docs/src/content/docs/json-precision.mdx";
+    static RANGE: LazyLock<FailureClassification> = LazyLock::new(|| FailureClassification {
+        cause: "implementation".into(),
+        note: NOTE.into(),
+        reference: SOURCE.into(),
+    });
+    (error.starts_with("Failed to load input from ")
+        && error.contains(": Failed to parse JSON in ")
+        && error.ends_with(": JSON decimal exceeds supported precision"))
+    .then(|| &*RANGE)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

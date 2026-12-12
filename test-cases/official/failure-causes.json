@@ -33,5 +33,95 @@
     "cause": "test",
     "note": "FHIRPath 3.x defines calendar-to-calendar conversion factors. The snapshot expects empty for these comparisons between calendar units.",
     "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#comparison"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic30": {
+    "cause": "test",
+    "note": "FHIRPath 3.x requires explicit conversion between calendar years and months for addition. The snapshot expects an implicit conversion.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic34": {
+    "cause": "test",
+    "note": "Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic35": {
+    "cause": "test",
+    "note": "Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic36": {
+    "cause": "test",
+    "note": "Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic37": {
+    "cause": "test",
+    "note": "Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic38": {
+    "cause": "test",
+    "note": "Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic39": {
+    "cause": "test",
+    "note": "Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic42": {
+    "cause": "test",
+    "note": "Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic43": {
+    "cause": "test",
+    "note": "Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic44": {
+    "cause": "test",
+    "note": "Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic45": {
+    "cause": "test",
+    "note": "Numeric operands convert to the dimensionless UCUM unit '1'. The snapshot treats unity as the other quantity's unit even when the two are not commensurable.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic54": {
+    "cause": "test",
+    "note": "The numeric operand converts to unit '1'. FHIRPath quantity equality is empty for incommensurable units. The snapshot expects a Boolean.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#quantity-equality"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic55": {
+    "cause": "test",
+    "note": "The numeric operand converts to unit '1'. FHIRPath quantity equality is empty for incommensurable units. The snapshot expects a Boolean.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#quantity-equality"
+  },
+  "testQuantityArithmetic/testQuantityArithmetic56": {
+    "cause": "test",
+    "note": "The numeric operand converts to unit '1'. FHIRPath quantity equality is empty for incommensurable units. The snapshot expects a Boolean.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#quantity-equality"
+  },
+  "testSystemQuantity/testSystemQuantity16": {
+    "cause": "test",
+    "note": "FHIRPath 3.x expresses a mixed calendar and UCUM time sum in calendar units. The snapshot expects a UCUM code.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#-addition"
+  },
+  "testSystemQuantity/testSystemQuantity19": {
+    "cause": "specification",
+    "note": "The engine parses 'year' as a calendar keyword in quantity strings. The snapshot expects UCUM 'a' and notes that interpretation is under discussion.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#fn-toquantity"
+  },
+  "testSystemQuantity/testSystemQuantity20": {
+    "cause": "specification",
+    "note": "The engine parses 'year' as a calendar keyword in quantity strings. The snapshot expects UCUM 'a' and notes that interpretation is under discussion.",
+    "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#fn-toquantity"
+  },
+  "testTypes/testStringDateTimeToDate": {
+    "cause": "implementation",
+    "note": "The engine currently accepts date-time strings in toDate(). The default FHIRPath string format accepts a date without a time.",
+    "reference": "https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/spec/%C2%A71.5.5.4.2-todate-format-string-date.md"
   }
 }

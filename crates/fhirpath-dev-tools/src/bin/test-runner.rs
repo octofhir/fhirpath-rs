@@ -27,8 +27,11 @@
 //!   cargo run --bin test-runner boolean
 
 use fhirpath_dev_tools::metadata::{TestLookupResult, TestMetadataManager};
-use fhirpath_dev_tools::test_support::{TestSuite, compare_results, verify_output_types};
+use fhirpath_dev_tools::test_support::{
+    InputCache, TestSuite, compare_results, verify_output_types,
+};
 use octofhir_fhir_model::FhirVersion;
+use octofhir_fhirpath::core::node::FhirNode;
 use octofhir_fhirpath::core::trace::create_cli_provider;
 use octofhir_fhirschema::create_validation_provider_from_embedded;
 use serde_json::Value;
@@ -38,15 +41,6 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::Arc;
 use std::time::Duration;
-
-fn load_input_data(inputfile: &str) -> Result<Value, Box<dyn std::error::Error>> {
-    let specs_dir = Path::new("test-cases/input");
-    let input_path = specs_dir.join(inputfile);
-
-    let content = fs::read_to_string(&input_path)?;
-    let data: Value = serde_json::from_str(&content)?;
-    Ok(data)
-}
 
 /// Compare expected result with actual result
 /// Simplified comparison with proper handling of FHIRPath collection semantics
@@ -202,6 +196,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut total_errors = 0;
     let mut total_tests = 0;
 
+    let mut input_cache = InputCache::default();
     for (i, (test_file_path, specific_test)) in test_targets.iter().enumerate() {
         if test_targets.len() > 1 {
             println!(
@@ -280,7 +275,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             // Load input data
             let input_data = if let Some(ref inputfile) = test_case.inputfile {
-                match load_input_data(inputfile) {
+                match input_cache.load(
+                    test_file_path.parent().unwrap_or(Path::new(".")),
+                    inputfile,
+                    false,
+                ) {
                     Ok(data) => data,
                     Err(e) => {
                         println!("⚠️ ERROR: Failed to load input file {inputfile}: {e}");
@@ -289,9 +288,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             } else if let Some(ref input) = test_case.input {
-                input.clone()
+                FhirNode::from_json(input)
             } else {
-                Value::Null
+                FhirNode::Null
             };
 
             // Check if this is an analyzer category test - run analyzer-only execution
@@ -302,7 +301,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .is_some_and(|c| c == "analyzer")
             {
                 // For analyzer tests, only run semantic analysis
-                let context_type = if input_data != Value::Null {
+                let context_type = if !matches!(input_data, FhirNode::Null) {
                     // Try to determine FHIR resource type from input
                     if let Some(resource_type) =
                         input_data.get("resourceType").and_then(|v| v.as_str())
@@ -392,7 +391,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 && invalid_kind == "semantic"
             {
                 // Extract context type from input data if available
-                let context_type = if input_data != Value::Null {
+                let context_type = if !matches!(input_data, FhirNode::Null) {
                     // Try to determine FHIR resource type from input
                     if let Some(resource_type) =
                         input_data.get("resourceType").and_then(|v| v.as_str())
@@ -432,7 +431,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             // Convert input to FhirPathValue and create evaluation context
-            let input_value = octofhir_fhirpath::FhirPathValue::resource(input_data);
+            let input_value = octofhir_fhirpath::FhirPathValue::resource_from_node(input_data);
             let input_collection = octofhir_fhirpath::Collection::single(input_value);
             let context = octofhir_fhirpath::EvaluationContext::new(
                 input_collection,

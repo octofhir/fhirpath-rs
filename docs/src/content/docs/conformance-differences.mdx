@@ -13,17 +13,25 @@ The type-name and result-type cases now pass in both versions. The generated
 R5 and R6 reports list each failure. The 51 stress cases per version run
 separately in bounded processes via `just test-official-stress`.
 
-Seven previously investigated cases in each official snapshot disagree with
-the checked-in FHIRPath 3.x specification. They remain reported as failures.
+The reports separate results that disagree with the checked-in FHIRPath 3.x
+specification from open interpretation questions and implementation limits.
+Every mismatch and error still counts against the pass rate.
 
 | Cases | Engine behavior and specification |
 |---|---|
 | `HighBoundaryDateMonth`, `LowBoundaryDateMonth` | A Date boundary remains Date; the snapshot labels the result dateTime. See [boundaries](https://build.fhir.org/ig/HL7/FHIRPath/#lowboundaryprecision-integer-decimal-quantity-date-datetime-time). |
 | `testDistinct29`, `testDistinct36` | False **or empty** equality means distinct, including dates of different precisions. See [distinct](https://build.fhir.org/ig/HL7/FHIRPath/#distinct--collection). |
 | `testGreaterThan29`, `testLessOrEqual28`, `testLessThan29` | Calendar-to-calendar quantities use the specified conversion factors. See [comparison](https://build.fhir.org/ig/HL7/FHIRPath/#comparison). |
+| `testQuantityArithmetic30`, `34–39`, `42–45` | Calendar years and months need explicit conversion before addition. A plain number has the dimensionless unit `1`. See [addition](https://build.fhir.org/ig/HL7/FHIRPath/#-addition). |
+| `testQuantityArithmetic54–56` | Comparing quantities of incompatible dimensions returns empty. See [quantity equality](https://build.fhir.org/ig/HL7/FHIRPath/#quantity-equality). |
+| `testSystemQuantity16` | Adding a calendar duration and a UCUM duration yields calendar units. See [addition](https://build.fhir.org/ig/HL7/FHIRPath/#-addition). |
+| `testSystemQuantity19–20` | The expression `'1 year'.toQuantity()` preserves the calendar keyword. The snapshot expects UCUM `a` and describes this interpretation as under discussion. |
+| `testStringDateTimeToDate` | The engine accepts a date-time string in `toDate()` where the snapshot expects an empty collection. |
+| `testLargeExponents` | The shared JSON input contains numbers outside the supported Decimal range. All 33 cases report a load error before expression evaluation. |
 
-`test-cases/official/failure-causes.json` records each case's cause, explanation and
-specification link. Reports and `FHIRPATH_FAILURES` JSONL include that classification.
+`test-cases/official/failure-causes.json` records the cause, explanation and
+reference for each investigated result mismatch. Input precision errors are
+identified from the failure returned by the JSON parser. Reports and `FHIRPATH_FAILURES` JSONL include that classification.
 `test-coverage --official r5 --require-classifications` rejects any new unexplained
 difference, including suite-loading errors. It does not turn known failures green.
 HTTP terminology failures are real run errors, not automatically classified as

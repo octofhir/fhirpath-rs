@@ -28,11 +28,20 @@ just test-official-stress
 ```
 
 These runs are report-only. `just test-coverage` (the CI gate) does not include them.
-Both versions run all 142 cases for the nine Java reference implementation document
-extensions. Official runs enable strict casts. Every remaining mismatch or error
+Both versions run all 142 cases for the nine document extensions.
+Official runs enable strict casts. Every remaining mismatch or error
 counts as a failure. The original cases and expectations are never patched.
-`failure-causes.json` documents previously investigated cases. Adding
-`--require-classifications` rejects every unclassified failure.
+`failure-causes.json` records previously investigated result mismatches.
+A new execution error in one of these cases remains unexplained. The runner
+identifies an input outside the Decimal range from the parser error itself.
+Adding `--require-classifications` rejects every unexplained difference.
+
+The coverage and individual-case runners share immutable input trees. Each
+fixture is parsed once per suite directory, preserving the original digits.
+A rejected fixture stays in the cache and each affected test reports its own
+load error. In this snapshot all 33 large-exponent cases reference the same
+resource containing `1e999999999` and `1e-999999999`. These cases fail at
+input loading, before the expressions run.
 
 The runners use the complete [published R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/cm-address-use-v2.json.html)
 from [the dev-tools fixtures](../../crates/fhirpath-dev-tools/fixtures/cm-address-use-v2.json)

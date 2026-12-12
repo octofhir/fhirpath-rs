@@ -1,6 +1,57 @@
 use octofhir_fhirpath::Collection;
+use octofhir_fhirpath::core::node::FhirNode;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+/// Prepared fixture trees are cheap to clone. A rejected file is cached too:
+/// each referencing case still reports the parse error with its own test name.
+#[derive(Default)]
+pub struct InputCache {
+    files: HashMap<PathBuf, Result<FhirNode, String>>,
+}
+
+impl InputCache {
+    pub fn load(
+        &mut self,
+        suite_dir: &Path,
+        filename: &str,
+        verbose: bool,
+    ) -> Result<FhirNode, String> {
+        let primary = suite_dir.join("input").join(filename);
+        if let Some(cached) = self.files.get(&primary) {
+            return cached.clone();
+        }
+        let result = Self::read(&primary, filename, verbose);
+        self.files.insert(primary, result.clone());
+        result
+    }
+
+    fn read(primary: &Path, filename: &str, verbose: bool) -> Result<FhirNode, String> {
+        let curated = Path::new("test-cases/input").join(filename);
+        let local = Path::new("input").join(filename);
+        for path in [primary, curated.as_path(), local.as_path()] {
+            let content = match std::fs::read_to_string(path) {
+                Ok(content) => content,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(format!("Failed to read {}: {e}", path.display())),
+            };
+            let node = FhirNode::parse_json(&content)
+                .map_err(|e| format!("Failed to parse JSON in {}: {e}", path.display()))?;
+            if verbose {
+                println!("Loaded input file {filename} from {}", path.display());
+            }
+            return Ok(node);
+        }
+        Err(format!(
+            "Failed to find input file {filename} in {}, {} or {}",
+            primary.display(),
+            curated.display(),
+            local.display()
+        ))
+    }
+}
 
 pub fn deserialize_nullable_input<'de, D>(deserializer: D) -> Result<Option<Value>, D::Error>
 where
@@ -263,4 +314,39 @@ pub fn test_function_registry() -> octofhir_fhirpath::FunctionRegistry {
         std::sync::Arc::new(profiles),
     ));
     registry
+}
+
+#[cfg(test)]
+mod input_cache_tests {
+    use super::*;
+
+    #[test]
+    fn cache_reuses_shared_nodes_and_separates_suite_directories() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-cases/official");
+        let mut cache = InputCache::default();
+        let first = cache
+            .load(&base.join("r5"), "patient-example.json", false)
+            .unwrap();
+        let second = cache
+            .load(&base.join("r5"), "patient-example.json", false)
+            .unwrap();
+        let other = cache
+            .load(&base.join("r6"), "patient-example.json", false)
+            .unwrap();
+        assert!(first.identity().is_some());
+        assert_eq!(first.identity(), second.identity());
+        assert_ne!(first.identity(), other.identity());
+        assert_eq!(cache.files.len(), 2);
+    }
+
+    #[test]
+    fn repeated_errors_do_not_disappear_or_trigger_another_parse() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-cases/official/r5");
+        let mut cache = InputCache::default();
+        let name = "parameters-example-large-exponents.json";
+        let error = cache.load(&base, name, false).unwrap_err();
+        assert!(error.contains("supported precision"));
+        assert_eq!(cache.load(&base, name, false).unwrap_err(), error);
+        assert_eq!(cache.files.len(), 1);
+    }
 }
