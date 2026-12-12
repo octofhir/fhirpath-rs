@@ -334,6 +334,20 @@ impl Collection {
         }
     }
 
+    /// Flatten into an existing buffer. Move uniquely owned values and avoid
+    /// allocating a temporary vector when another scope shares the input.
+    pub(crate) fn append_to(self, target: &mut Vec<FhirPathValue>) {
+        match self.values {
+            CollectionStorage::Empty => {}
+            CollectionStorage::One(value) => target.push(Arc::unwrap_or_clone(value)),
+            CollectionStorage::Many(values) => match Arc::try_unwrap(values) {
+                Ok(values) if target.is_empty() => *target = values,
+                Ok(values) => target.extend(values),
+                Err(shared) => target.extend_from_slice(&shared),
+            },
+        }
+    }
+
     /// Convert to vector
     pub fn into_vec(self) -> Vec<FhirPathValue> {
         match self.values {

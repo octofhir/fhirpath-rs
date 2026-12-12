@@ -171,6 +171,9 @@ impl Evaluator {
         node: &ExpressionNode,
         context: &EvaluationContext,
     ) -> Result<EvaluationResult> {
+        context
+            .collection_limit()
+            .check(context.input_collection().len())?;
         if context.debug_recorder().is_some() {
             return self.evaluate_node_inner(node, context).await;
         }
@@ -286,12 +289,17 @@ impl Evaluator {
         node: &ExpressionNode,
         context: &EvaluationContext,
     ) -> Result<EvaluationResult> {
-        let Some(recorder) = context.debug_recorder() else {
-            return self.evaluate_tree(node, context).await;
-        };
-        recorder.enter(node, context);
-        let result = self.evaluate_tree(node, context).await;
-        recorder.exit(node, &result);
+        let recorder = context.debug_recorder();
+        if let Some(recorder) = &recorder {
+            recorder.enter(node, context);
+        }
+        let result = self.evaluate_tree(node, context).await.and_then(|result| {
+            context.collection_limit().check(result.value.len())?;
+            Ok(result)
+        });
+        if let Some(recorder) = recorder {
+            recorder.exit(node, &result);
+        }
         result
     }
 
@@ -495,6 +503,9 @@ impl Evaluator {
         node: &ExpressionNode,
         context: &EvaluationContext,
     ) -> Result<EvaluationResultWithMetadata> {
+        context
+            .collection_limit()
+            .check(context.input_collection().len())?;
         // Create metadata collector for this evaluation session
         let metadata_collector = Arc::new(super::metadata_collector::MetadataCollector::new());
 
@@ -852,6 +863,11 @@ impl Evaluator {
                 format!("Expression type not yet implemented: {node:?}"),
             )),
         };
+
+        let result = result.and_then(|result| {
+            context.collection_limit().check(result.value.len())?;
+            Ok(result)
+        });
 
         // Record execution time and result
         let execution_time = start_time.elapsed();
@@ -2856,15 +2872,8 @@ impl Evaluator {
                 );
 
             let eval_ctx: &EvaluationContext = if use_receiver_ctx {
-                receiver_context.get_or_insert_with(|| {
-                    EvaluationContext::new(
-                        input_values.clone(),
-                        self.model_provider.clone(),
-                        self.terminology_provider.clone(),
-                        self.validation_provider.clone(),
-                        self.trace_provider.clone(),
-                    )
-                })
+                receiver_context
+                    .get_or_insert_with(|| context.receiver_context(input_values.clone()))
             } else {
                 context
             };

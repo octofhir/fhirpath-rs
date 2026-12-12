@@ -619,6 +619,7 @@ impl<'a> Stack<'a> {
 }
 
 struct StackState<'a> {
+    limit: super::context::CollectionLimit,
     frames: SmallVec<[Frame<'a>; 2]>,
     value: Option<Collection>,
 }
@@ -626,6 +627,7 @@ struct StackState<'a> {
 impl<'a> StackState<'a> {
     fn new(node: Id, context: EvaluationContext) -> Self {
         Self {
+            limit: context.collection_limit(),
             frames: smallvec::smallvec![Frame::Eval(node, context)],
             value: None,
         }
@@ -931,7 +933,10 @@ impl<'a> StackState<'a> {
                         next,
                         mut values,
                     } => {
-                        values.extend(self.take());
+                        let next_values = self.take();
+                        self.limit
+                            .check(values.len().saturating_add(next_values.len()))?;
+                        next_values.append_to(&mut values);
                         let Op::Collection(elements) = &program.nodes[node].op else {
                             unreachable!()
                         };
@@ -954,6 +959,11 @@ impl<'a> StackState<'a> {
                             waiting = true;
                         }
                     },
+                }
+                if self.limit.is_enabled()
+                    && let Some(value) = &self.value
+                {
+                    self.limit.check(value.len())?;
                 }
                 Ok(())
             })();

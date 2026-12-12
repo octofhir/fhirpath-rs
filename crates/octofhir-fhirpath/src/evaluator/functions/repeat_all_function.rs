@@ -239,6 +239,7 @@ impl RepeatAllFunctionEvaluator {
         use std::collections::{HashSet, VecDeque};
 
         // Use a queue for breadth-first traversal (prevents deep stack)
+        let limit = context.collection_limit();
         let mut queue: VecDeque<(FhirPathValue, usize)> = VecDeque::new();
         let mut seen_values: HashSet<String> = HashSet::new();
 
@@ -309,16 +310,21 @@ impl RepeatAllFunctionEvaluator {
                 .evaluate(projection_expr, &iteration_context)
                 .await?;
 
-            // Add children to queue for processing
-            for child in projection_result.value.iter() {
-                // If projection is a literal constant, only expand one level to avoid infinite recursion
-                if let ExpressionNode::Literal(_) = projection_expr {
-                    if depth == 0 {
-                        queue.push_back((child.clone(), depth + 1));
-                    }
-                } else {
-                    queue.push_back((child.clone(), depth + 1));
-                }
+            // Literal projections expand just once. Every queued child
+            // contributes one item, even when duplicate expansion is skipped.
+            if depth == 0 || !matches!(projection_expr, ExpressionNode::Literal(_)) {
+                limit.check(
+                    results
+                        .len()
+                        .saturating_add(queue.len())
+                        .saturating_add(projection_result.value.len()),
+                )?;
+                queue.extend(
+                    projection_result
+                        .value
+                        .into_iter()
+                        .map(|child| (child, depth + 1)),
+                );
             }
         }
 

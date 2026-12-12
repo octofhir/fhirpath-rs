@@ -1,4 +1,5 @@
 """Run the HL7 stress group with one heap-bounded test-coverage process per case."""
+import argparse
 import collections
 import json
 import os
@@ -11,8 +12,10 @@ TIMEOUT = 2
 STATUS = {0: "passed", 10: "mismatch", 11: "error", 12: "skipped"}
 
 
-def run_case(worker, version, name):
+def run_case(worker, version, name, max_items=None):
     command = [worker, "--official", version, "--stress-case", name]
+    if max_items is not None:
+        command += ["--max-items", str(max_items)]
     try:
         result = subprocess.run(
             command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
@@ -21,6 +24,8 @@ def run_case(worker, version, name):
         )
     except subprocess.TimeoutExpired:
         return "timeout"
+    if result.returncode == 11 and b"FP0064:" in result.stderr:
+        return "item limit"
     if result.returncode in STATUS:
         return STATUS[result.returncode]
     if b"memory allocation of" in result.stderr:
@@ -32,10 +37,17 @@ def run_case(worker, version, name):
     return f"abnormal exit {result.returncode}"
 
 
-def main(worker):
+def main(worker, cases=(), max_items=None):
     if sys.platform != "win32":
         import resource
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if cases:
+        # Targeted runs are diagnostic only. Never overwrite full results.
+        for version in ("r5", "r6"):
+            for name in cases:
+                outcome = run_case(worker, version, name, max_items)
+                print(version, name, outcome, flush=True)
+        return
     lines = [
         "# Isolated HL7 stress results", "",
         "Run `just test-official-stress` from the workspace root. Each case starts a",
@@ -67,4 +79,11 @@ def main(worker):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve(strict=True))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("worker", type=Path)
+    parser.add_argument("--case", dest="cases", action="append", default=[])
+    parser.add_argument("--max-items", type=int)
+    args = parser.parse_args()
+    if args.max_items is not None and (not args.cases or args.max_items < 0):
+        parser.error("--max-items requires --case and a nonnegative limit")
+    main(args.worker.resolve(strict=True), args.cases, args.max_items)

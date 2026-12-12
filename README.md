@@ -103,6 +103,13 @@ When expressions need FHIR type information, pass a schema-backed provider inste
 `EvaluationContext::new` arguments are the optional terminology, validation and trace
 providers.
 
+To bound the size of intermediate collections, call
+`context.set_max_collection_items(Some(10_000))` before evaluation.
+The engine returns [FP0064](docs/src/content/docs/errors/FP0064.mdx) if the
+input, an intermediate result or the final result exceeds the limit. The
+default is unlimited. Keep independent memory and time limits for untrusted
+expressions, since a single item can contain a large string or resource.
+
 ## CLI Usage
 
 ```bash

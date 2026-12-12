@@ -122,6 +122,7 @@ mod integration_test_runner {
         base_path: PathBuf,
         verbose: bool,
         strict_casts: bool,
+        pub max_collection_items: Option<usize>,
     }
 
     impl IntegrationTestRunner {
@@ -180,6 +181,7 @@ mod integration_test_runner {
                 base_path: PathBuf::from("."),
                 verbose: false,
                 strict_casts: false,
+                max_collection_items: None,
             }
         }
 
@@ -219,11 +221,6 @@ mod integration_test_runner {
                 .map_err(|e| format!("Failed to parse test suite JSON: {e}"))?;
 
             Ok(suite)
-        }
-
-        /// Convert expected JSON value to FhirPathValue for comparison
-        fn convert_expected_value(&self, expected: &Value) -> FhirPathValue {
-            FhirPathValue::json_value(expected.clone())
         }
 
         /// Compare actual result with expected result
@@ -482,6 +479,7 @@ mod integration_test_runner {
                 self.engine.get_trace_provider(),
             );
 
+            context.set_max_collection_items(self.max_collection_items);
             if self.strict_casts {
                 context.enable_strict_type_casts();
             }
@@ -525,12 +523,13 @@ mod integration_test_runner {
                     Ok(inner) => match inner {
                         Ok(eval_result) => eval_result.value, // Extract FhirPathValue from EvaluationResult
                         Err(e) => {
-                            if test.expect_error.unwrap_or(false) {
-                                return TestResult::Passed;
+                            // A test-only item cap cannot satisfy an expected execution error.
+                            if *e.error_code() == octofhir_fhirpath::core::error_code::FP0064 {
+                                return TestResult::Error {
+                                    error: format!("FP0064: {e}"),
+                                };
                             }
-                            // Legacy: empty expected means error acceptable
-                            let expected = self.convert_expected_value(&test.expected);
-                            return if expected.is_empty() {
+                            return if test.expect_error.unwrap_or(false) {
                                 TestResult::Passed
                             } else {
                                 TestResult::Error {
@@ -797,6 +796,13 @@ async fn main() -> Result<()> {
                 .hide(true),
         )
         .arg(
+            Arg::new("max-items")
+                .long("max-items")
+                .requires("stress-case")
+                .value_parser(clap::value_parser!(usize))
+                .hide(true),
+        )
+        .arg(
             Arg::new("require-classifications")
                 .long("require-classifications")
                 .action(clap::ArgAction::SetTrue)
@@ -856,6 +862,7 @@ async fn main() -> Result<()> {
         #[cfg(feature = "stress-worker")]
         {
             use integration_test_runner::TestResult;
+            runner.max_collection_items = matches.get_one::<usize>("max-items").copied();
             let suite = runner
                 .load_test_suite(specs_dir.join("hacker.json"))
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -867,7 +874,10 @@ async fn main() -> Result<()> {
             std::process::exit(match runner.run_test(case).await {
                 TestResult::Passed => 0,
                 TestResult::Failed { .. } => 10,
-                TestResult::Error { .. } => 11,
+                TestResult::Error { error } => {
+                    eprintln!("{error}");
+                    11
+                }
                 TestResult::Skipped { .. } => 12,
             });
         }
@@ -1462,6 +1472,34 @@ mod compliance_gate_tests {
             passed: total,
             ..Default::default()
         }
+    }
+
+    #[tokio::test]
+    async fn item_limits_and_unexpected_errors_are_never_successes() {
+        use super::integration_test_runner::{IntegrationTestRunner, TestResult};
+        let mut runner = IntegrationTestRunner::new(octofhir_fhir_model::FhirVersion::R5).await;
+        runner.max_collection_items = Some(3);
+        let case = serde_json::from_value(serde_json::json!({
+            "name": "oversized-projection",
+            "expression": "(1|2).select(3|4).count()",
+            "expectError": true,
+            "expected": []
+        }))
+        .unwrap();
+        assert!(
+            matches!(runner.run_test(&case).await, TestResult::Error { error } if error.starts_with("FP0064:"))
+        );
+
+        let case = serde_json::from_value(serde_json::json!({
+            "name": "unexpected-evaluation-error",
+            "expression": "1.round(-1)",
+            "expected": []
+        }))
+        .unwrap();
+        assert!(matches!(
+            runner.run_test(&case).await,
+            TestResult::Error { .. }
+        ));
     }
 
     #[test]

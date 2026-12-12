@@ -471,11 +471,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "⚠️ TIMEOUT after {}ms (limit: {timeout_ms}ms)",
                         eval_time.as_millis()
                     );
-                    if test_case.expect_error.is_some() && test_case.expect_error.unwrap() {
-                        println!("✅ PASS");
-                        passed += 1;
-                        continue;
-                    }
                     errors += 1;
                     continue;
                 }

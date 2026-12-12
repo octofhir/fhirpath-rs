@@ -48,6 +48,8 @@ impl CompiledPlan {
         evaluator: &Evaluator,
         context: &EvaluationContext,
     ) -> Result<EvaluationResult> {
+        let limit = context.collection_limit();
+        limit.check(context.input_collection().len())?;
         let mut stack: smallvec::SmallVec<[Collection; 4]> = smallvec::SmallVec::new();
         let mut pc = 0;
         while pc < self.instructions.len() {
@@ -115,6 +117,11 @@ impl CompiledPlan {
                         stack.push(function.evaluate_sync_borrowed(input, args)?.value);
                     }
                 }
+            }
+            if limit.is_enabled()
+                && let Some(value) = stack.last()
+            {
+                limit.check(value.len())?;
             }
             pc += 1;
         }

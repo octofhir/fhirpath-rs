@@ -92,6 +92,18 @@ impl LazyFunctionEvaluator for SelectFunctionEvaluator {
             &evaluator,
         )
         .await?;
+        let limit = context.collection_limit();
+        // A projection independent of $this and $index was already evaluated
+        // during hoisting. Its exact expansion is known before any copies.
+        if let Some(projected) = context.hoisted_value(projection_expr as *const _ as usize) {
+            limit.check(input.len().saturating_mul(projected.len()))?;
+            if !projected.is_empty() {
+                for _ in 0..input.len() {
+                    results.extend_from_slice(projected.values());
+                }
+            }
+            return Ok(EvaluationResult::new(Collection::from(results)));
+        }
         let context = Arc::new(context);
 
         // Process each item in the input collection
@@ -101,10 +113,8 @@ impl LazyFunctionEvaluator for SelectFunctionEvaluator {
             // Evaluate projection expression with child context
             let result = evaluator.evaluate(projection_expr, &child_context).await?;
 
-            // Flatten the results - add all items from the result collection
-            for result_item in result.value.iter() {
-                results.push(result_item.clone());
-            }
+            limit.check(results.len().saturating_add(result.value.len()))?;
+            result.value.append_to(&mut results);
         }
 
         Ok(EvaluationResult {

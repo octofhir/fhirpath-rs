@@ -1,0 +1,30 @@
+---
+title: FP0064
+sidebar:
+  label: FP0064
+---
+
+# FP0064 - Collection limit exceeded
+
+The input or an intermediate or final collection exceeded the item limit
+on the evaluation context. Evaluation stops without truncating the result.
+
+For example, `(1 | 2).select(3 | 4).count()` produces a four-item collection
+before `count()` reduces it to one number. With a limit of three, the
+projection triggers FP0064.
+
+```rust
+context.set_max_collection_items(Some(3));
+let error = engine.evaluate("(1 | 2).select(3 | 4).count()", &context)
+    .await.unwrap_err();
+assert_eq!(error.error_code().code, 64);
+```
+
+Choose the limit before evaluation. Clones and child scopes share the
+setting, so use a new context when different callers need different limits.
+Passing `None` restores the default unlimited setting.
+
+The limit counts items per collection. It does not bound total memory,
+individual string lengths, resource sizes or elapsed time. Some functions
+allocate a collection before its length can be checked. Keep separate time
+and memory limits for untrusted expressions.

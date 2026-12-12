@@ -8,7 +8,7 @@ use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::sync::{
     Arc, LazyLock, OnceLock,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 use super::debug_trace::DebugRecorder;
@@ -86,6 +86,32 @@ struct SharedContextState {
     /// that calls `pathname` runs, as it costs an allocation per navigated value.
     track_paths: AtomicBool,
     strict_type_casts: AtomicBool,
+    max_collection_items: AtomicUsize,
+}
+
+/// Snapshot the limit once per loop or evaluation stack, outside hot paths.
+#[derive(Clone, Copy)]
+pub(crate) struct CollectionLimit(usize);
+
+impl CollectionLimit {
+    #[inline]
+    pub(crate) fn check(self, size: usize) -> crate::core::Result<()> {
+        if size > self.0 {
+            return Err(crate::core::FhirPathError::evaluation_error(
+                crate::core::error_code::FP0064,
+                format!(
+                    "Collection of {size} items exceeds the configured limit of {}",
+                    self.0
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    #[inline]
+    pub(crate) fn is_enabled(self) -> bool {
+        self.0 != usize::MAX
+    }
 }
 
 /// Key for [`SharedContextState::descendants_cache`]: node allocation address plus
@@ -349,6 +375,7 @@ impl EvaluationContext {
             base_env_variables: BASE_ENV_VARIABLES.clone(),
             track_paths: AtomicBool::new(false),
             strict_type_casts: AtomicBool::new(false),
+            max_collection_items: AtomicUsize::new(usize::MAX),
         });
 
         Self {
@@ -384,6 +411,24 @@ impl EvaluationContext {
 
     pub(crate) fn strict_type_casts(&self) -> bool {
         self.shared.strict_type_casts.load(Ordering::Relaxed)
+    }
+
+    /// Bound input, intermediate and final collection sizes for this context.
+    /// Call before evaluation. Clones and child scopes share the setting.
+    /// `None` (the default) disables this limit. Exceeding it yields FP0064
+    /// without truncating results.
+    ///
+    /// This counts items, not bytes. Some functions allocate their results
+    /// before the size check. Enforce separate memory and time limits for
+    /// untrusted expressions.
+    pub fn set_max_collection_items(&self, limit: Option<usize>) {
+        self.shared
+            .max_collection_items
+            .store(limit.unwrap_or(usize::MAX), Ordering::Relaxed);
+    }
+
+    pub(crate) fn collection_limit(&self) -> CollectionLimit {
+        CollectionLimit(self.shared.max_collection_items.load(Ordering::Relaxed))
     }
 
     /// Get root resource if available
@@ -486,6 +531,17 @@ impl EvaluationContext {
             parent_context: None, // Independent context has no parent
             root_resource: self.root_resource.clone(), // Share Arc reference
             hoist_scope: self.hoist_scope.clone(),
+        }
+    }
+
+    /// A method receiver provides its own root aliases, with the same providers,
+    /// caches and evaluation settings as the caller and no local variables.
+    pub(super) fn receiver_context(&self, input: Collection) -> Self {
+        Self {
+            root_resource: input.first().cloned().map(Arc::new),
+            input_collection: input,
+            hoist_scope: None,
+            ..self.create_independent_context()
         }
     }
 

@@ -117,6 +117,7 @@ impl LazyFunctionEvaluator for RepeatFunctionEvaluator {
         const MAX_ITEMS: usize = 10000;
 
         // The input is the initial work list. Only projected values enter the output set.
+        let limit = context.collection_limit();
         let mut current_items = input;
         let mut output = ValueSet::default();
         for _ in 0..MAX_ITERATIONS {
@@ -128,6 +129,7 @@ impl LazyFunctionEvaluator for RepeatFunctionEvaluator {
                 let item_result = evaluator.evaluate(repeat_expr, &item_context).await?;
                 for new_item in item_result.value {
                     if output.insert(new_item.clone()) {
+                        limit.check(output.len())?;
                         if output.len() > MAX_ITEMS {
                             return Err(FhirPathError::evaluation_error(
                                 crate::core::error_code::FP0061,
