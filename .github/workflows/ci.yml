@@ -116,7 +116,9 @@ jobs:
         if: matrix.rust == 'stable' && matrix.os == 'ubuntu-latest'
         timeout-minutes: 15
         run: |
-          cargo test --package fhirpath-dev-tools --bin test-coverage
+          # Exercise fixture loading, schema-backed regressions and the offline
+          # document and terminology cases before running the curated suite.
+          cargo test --locked --package fhirpath-dev-tools --lib --tests
           # Same strict gate as just test-coverage; no percentage rounding.
           cargo run --package fhirpath-dev-tools --bin test-coverage -- --min-tests 1291
 
