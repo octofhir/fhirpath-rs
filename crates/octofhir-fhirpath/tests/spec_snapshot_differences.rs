@@ -174,3 +174,39 @@ async fn repeat_returns_only_distinct_projected_items() {
         assert_eq!(actual, expected, "{expression}");
     }
 }
+
+#[tokio::test]
+async fn strict_casts_use_the_callers_context_in_every_evaluation_path() {
+    use octofhir_fhirpath::{DebugLimits, core::error_code::FP0053};
+    let engine = test_engine().await;
+    for expression in ["(1 | 2).as(Integer)", "(1 | 2) as Integer"] {
+        let plan = engine.compile_plan(expression).unwrap();
+        let default = test_context();
+        assert_eq!(
+            engine
+                .evaluate_plan(&plan, &default)
+                .await
+                .unwrap()
+                .value
+                .len(),
+            2,
+            "{expression}"
+        );
+
+        let strict = test_context();
+        strict.enable_strict_type_casts();
+        let error = engine.evaluate_plan(&plan, &strict).await.unwrap_err();
+        assert_eq!(*error.error_code(), FP0053, "{expression}");
+        let error = engine.evaluate_ast(plan.ast(), &strict).await.unwrap_err();
+        assert_eq!(*error.error_code(), FP0053, "{expression}");
+        let error = engine
+            .evaluate_with_metadata(expression, &strict)
+            .await
+            .unwrap_err();
+        assert_eq!(*error.error_code(), FP0053, "{expression}");
+        let (result, _) = engine
+            .evaluate_debug(expression, &strict, DebugLimits::default())
+            .await;
+        assert_eq!(*result.unwrap_err().error_code(), FP0053, "{expression}");
+    }
+}

@@ -449,15 +449,6 @@ impl Evaluator {
                     .evaluate_node_inner(&type_check.expression, context)
                     .await?;
 
-                // Create a new context with the expression result as input
-                let new_context = EvaluationContext::new(
-                    expression_result.value,
-                    self.model_provider.clone(),
-                    self.terminology_provider.clone(),
-                    self.validation_provider.clone(),
-                    self.trace_provider.clone(),
-                );
-
                 // Create an identifier node for the type name to pass to the is function
                 let type_arg = ExpressionNode::Identifier(crate::ast::expression::IdentifierNode {
                     name: type_check.target_type.clone(),
@@ -465,30 +456,33 @@ impl Evaluator {
                 });
 
                 // Delegate to the is function
-                self.evaluate_function_call("is", &[type_arg], &new_context, None)
-                    .await
+                self.evaluate_function_call(
+                    "is",
+                    &[type_arg],
+                    context,
+                    Some(expression_result.value),
+                )
+                .await
             }
             ExpressionNode::TypeCast(type_cast) => {
                 // Evaluate the expression being type-casted
                 let expression_result = self
                     .evaluate_node_inner(&type_cast.expression, context)
                     .await?;
-                // Create a new context with the expression result as input
-                let new_context = EvaluationContext::new(
-                    expression_result.value,
-                    self.model_provider.clone(),
-                    self.terminology_provider.clone(),
-                    self.validation_provider.clone(),
-                    self.trace_provider.clone(),
-                );
+
                 // Create an identifier node for the type name to pass to the as function
                 let type_arg = ExpressionNode::Identifier(crate::ast::expression::IdentifierNode {
                     name: type_cast.target_type.clone(),
                     location: None,
                 });
                 // Delegate to the as function
-                self.evaluate_function_call("as", &[type_arg], &new_context, None)
-                    .await
+                self.evaluate_function_call(
+                    "as",
+                    &[type_arg],
+                    context,
+                    Some(expression_result.value),
+                )
+                .await
             }
             _ => Err(FhirPathError::evaluation_error(
                 crate::core::error_code::FP0054,
@@ -800,15 +794,6 @@ impl Evaluator {
                     )
                     .await?;
 
-                // Create a new context with the expression result as input
-                let new_context = EvaluationContext::new(
-                    expression_result.value,
-                    self.model_provider.clone(),
-                    self.terminology_provider.clone(),
-                    self.validation_provider.clone(),
-                    self.trace_provider.clone(),
-                );
-
                 // Create an identifier node for the type name to pass to the is function
                 let type_arg = ExpressionNode::Identifier(crate::ast::expression::IdentifierNode {
                     name: type_check.target_type.clone(),
@@ -818,7 +803,12 @@ impl Evaluator {
                 // Record type check timing
                 let type_check_start = Instant::now();
                 let result = self
-                    .evaluate_function_call("is", &[type_arg], &new_context, None)
+                    .evaluate_function_call(
+                        "is",
+                        &[type_arg],
+                        context,
+                        Some(expression_result.value),
+                    )
                     .await;
                 let type_check_time = type_check_start.elapsed();
                 collector.record_function_timing("is", type_check_time);
@@ -835,14 +825,7 @@ impl Evaluator {
                         depth + 1,
                     )
                     .await?;
-                // Create a new context with the expression result as input
-                let new_context = EvaluationContext::new(
-                    expression_result.value,
-                    self.model_provider.clone(),
-                    self.terminology_provider.clone(),
-                    self.validation_provider.clone(),
-                    self.trace_provider.clone(),
-                );
+
                 // Create an identifier node for the type name to pass to the as function
                 let type_arg = ExpressionNode::Identifier(crate::ast::expression::IdentifierNode {
                     name: type_cast.target_type.clone(),
@@ -851,7 +834,12 @@ impl Evaluator {
                 // Record type cast timing
                 let type_cast_start = Instant::now();
                 let result = self
-                    .evaluate_function_call("as", &[type_arg], &new_context, None)
+                    .evaluate_function_call(
+                        "as",
+                        &[type_arg],
+                        context,
+                        Some(expression_result.value),
+                    )
                     .await;
                 let type_cast_time = type_cast_start.elapsed();
                 collector.record_function_timing("as", type_cast_time);
@@ -2812,16 +2800,6 @@ impl Evaluator {
                     .await
             }
         }
-    }
-
-    pub(super) fn type_context(&self, input: Collection) -> EvaluationContext {
-        EvaluationContext::new(
-            input,
-            self.model_provider.clone(),
-            self.terminology_provider.clone(),
-            self.validation_provider.clone(),
-            self.trace_provider.clone(),
-        )
     }
 
     /// Evaluate pure function with pre-evaluated arguments

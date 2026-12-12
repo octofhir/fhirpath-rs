@@ -505,7 +505,7 @@ enum Frame<'a> {
     IndexRight(Collection),
     Property(Id, EvaluationContext),
     Call(Id, EvaluationContext),
-    Type(Id),
+    Type(Id, EvaluationContext),
     ReferenceDescendants,
     Collection {
         node: Id,
@@ -802,7 +802,7 @@ impl<'a> StackState<'a> {
                                 self.call(node, program, context, input, evaluator, bridge)?;
                             }
                             Op::Type { operand, .. } => {
-                                self.frames.push(Frame::Type(node));
+                                self.frames.push(Frame::Type(node, context.clone()));
                                 self.frames.push(Frame::Eval(*operand, context));
                             }
                             Op::ReferenceDescendants(receiver) => {
@@ -882,8 +882,8 @@ impl<'a> StackState<'a> {
                         let input = self.take();
                         self.call(node, program, context, input, evaluator, bridge)?;
                     }
-                    Frame::Type(node) => {
-                        let context = evaluator.type_context(self.take());
+                    Frame::Type(node, context) => {
+                        let input = self.take();
                         let program = program.clone();
                         self.frames.push(Frame::Future(Box::pin(async move {
                             let Op::Type {
@@ -912,7 +912,7 @@ impl<'a> StackState<'a> {
                                     function,
                                     &args,
                                     &context,
-                                    context.input_collection().clone(),
+                                    input,
                                     AsyncNodeEvaluator::for_vm(evaluator, bridge, program.clone()),
                                 )
                                 .await
