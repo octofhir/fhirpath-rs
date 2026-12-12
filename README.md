@@ -103,6 +103,13 @@ When expressions need FHIR type information, pass a schema-backed provider inste
 `EvaluationContext::new` arguments are the optional terminology, validation and trace
 providers.
 
+### Expression limits
+
+The parser enforces `ParserConfig::max_depth` in fast and analysis modes.
+The default limit of 100 applies to delimiter nesting and syntax tree depth,
+including unparenthesized operator chains. See
+[FP0001](docs/src/content/docs/errors/FP0001.mdx) for custom parser settings.
+
 For workloads that evaluate user-supplied expressions, set optional limits on
 the context before evaluation.
 

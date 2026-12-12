@@ -69,6 +69,21 @@ python3 -I test-cases/official/stress.py target/debug/test-coverage \
   --case testHackerCollectionSelect --case testHackerStringReplaceMatches
 ```
 
+To compare the full stress group against the same host limits, use the
+diagnostic mode. It leaves the standard report unchanged.
+
+```bash
+python3 -I test-cases/official/stress.py target/debug/test-coverage \
+  --diagnostic-all --max-items 4096 --max-string-bytes 4096
+```
+
+With these settings the local debug run completed all 102 workers within
+the time and heap caps. Each version produced 24 passes, 15 item-limit
+errors, 10 string-limit errors and two mismatches. The limits also stop two
+cases that otherwise pass, `testHackerCollectionRepeat` and
+`testHackerNumberLongString`. Choose settings that fit the application.
+No diagnostic limit error counts as a pass.
+
 The document group also has a deterministic offline integration test:
 
 ```bash

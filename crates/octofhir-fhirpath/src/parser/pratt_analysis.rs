@@ -39,7 +39,13 @@ pub struct AnalysisResult {
 /// Enhanced Pratt parser with comprehensive error recovery
 pub fn analysis_parser<'a>() -> impl Parser<'a, &'a str, ExpressionNode, extra::Err<Rich<'a, char>>>
 {
-    recursive(|expr| {
+    analysis_parser_limited(super::ParserConfig::default().max_depth)
+}
+
+fn analysis_parser_limited<'a>(
+    max_depth: usize,
+) -> impl Parser<'a, &'a str, ExpressionNode, extra::Err<Rich<'a, char>>> {
+    recursive(move |expr| {
         // Base atom parsers using shared combinators with analysis-specific enhancements
         let atom = choice((
             // All literal types using shared combinators
@@ -436,6 +442,12 @@ pub fn analysis_parser<'a>() -> impl Parser<'a, &'a str, ExpressionNode, extra::
                 },
             ),
         ))
+        .try_map(move |node, span: SimpleSpan| {
+            if span.end - span.start <= max_depth {
+                return Ok(node);
+            }
+            super::depth::check_tree(node, max_depth).map_err(|message| Rich::custom(span, message))
+        })
     })
     .then_ignore(end())
 }
@@ -523,8 +535,20 @@ fn preprocess_input(input: &str) -> String {
 
 /// Parse expression for analysis with comprehensive error recovery
 pub fn parse_for_analysis(input: &str) -> AnalysisResult {
-    // Preprocess to remove comments
+    parse_limited(input, super::ParserConfig::default().max_depth)
+}
+
+pub(super) fn parse_limited(input: &str, max_depth: usize) -> AnalysisResult {
     let cleaned_input = preprocess_input(input);
+    if let Err(message) = super::depth::check_source(&cleaned_input, max_depth) {
+        return AnalysisResult {
+            ast: None,
+            diagnostics: vec![super::error_to_diagnostic(
+                crate::core::FhirPathError::parse_error(crate::core::FP0001, message, input, None),
+            )],
+            has_errors: true,
+        };
+    }
 
     // Check for preprocessing errors
     if cleaned_input == "UNTERMINATED_COMMENT_ERROR" {
@@ -547,7 +571,7 @@ pub fn parse_for_analysis(input: &str) -> AnalysisResult {
         };
     }
 
-    let parser = analysis_parser_with_recovery();
+    let parser = analysis_parser_limited(max_depth);
 
     // Main parsing attempt
     let parse_output = parser.parse(&cleaned_input);

@@ -36,6 +36,7 @@
 pub mod analysis_integration;
 pub mod analyzer;
 pub mod combinators;
+mod depth;
 pub mod pratt;
 pub mod pratt_analysis;
 
@@ -184,7 +185,9 @@ impl ParseResult {
 pub struct ParserConfig {
     /// Whether to include position information in AST nodes
     pub include_positions: bool,
-    /// Maximum expression depth to prevent stack overflow
+    /// Maximum delimiter nesting and AST depth in edges. A literal has
+    /// depth zero. The default is 100. Large values increase stack use in
+    /// consumers of the parsed tree.
     pub max_depth: usize,
     /// Whether to collect warnings in addition to errors
     pub collect_warnings: bool,
@@ -253,10 +256,7 @@ pub fn parse_with_analysis(input: &str) -> ParseResult {
 /// let result = parse_with_mode("Patient.name", ParsingMode::Analysis);
 /// ```
 pub fn parse_with_mode(input: &str, mode: ParsingMode) -> ParseResult {
-    match mode {
-        ParsingMode::Fast => parse_fast(input),
-        ParsingMode::Analysis => parse_analysis(input),
-    }
+    parse_with_config(input, mode, ParserConfig::default())
 }
 
 /// Parse FHIRPath expression with semantic analysis using ModelProvider
@@ -287,7 +287,7 @@ async fn parse_with_focus_analysis(
     context_type: Option<octofhir_fhir_model::TypeInfo>,
     focus_types: Option<&[String]>,
 ) -> AnalyzedParseResult {
-    let parse_result = parse_analysis(input);
+    let parse_result = parse_with_analysis(input);
 
     if let Some(ast) = parse_result.ast {
         // Then perform semantic analysis
@@ -375,13 +375,13 @@ pub fn parse_ast_with_mode(
     parse_with_mode(input, mode).into_result()
 }
 
-/// Advanced parsing with custom configuration (future enhancement)
-///
-/// Currently uses default configuration but provides interface for future
-/// customization options.
-pub fn parse_with_config(input: &str, mode: ParsingMode, _config: ParserConfig) -> ParseResult {
-    // TODO: Implement config support in future enhancement
-    parse_with_mode(input, mode)
+/// Parse with an explicit depth limit. Position and warning options are
+/// reserved for future use.
+pub fn parse_with_config(input: &str, mode: ParsingMode, config: ParserConfig) -> ParseResult {
+    match mode {
+        ParsingMode::Fast => parse_fast(input, config.max_depth),
+        ParsingMode::Analysis => parse_analysis(input, config.max_depth),
+    }
 }
 
 //=============================================================================
@@ -389,8 +389,8 @@ pub fn parse_with_config(input: &str, mode: ParsingMode, _config: ParserConfig) 
 //=============================================================================
 
 /// Parse using fast parser implementation
-fn parse_fast(input: &str) -> ParseResult {
-    match pratt::parse(input) {
+fn parse_fast(input: &str, max_depth: usize) -> ParseResult {
+    match pratt::parse_limited(input, max_depth) {
         Ok(ast) => ParseResult::success(ast),
         Err(error) => {
             // Convert FhirPathError to diagnostic
@@ -401,8 +401,8 @@ fn parse_fast(input: &str) -> ParseResult {
 }
 
 /// Parse using analysis parser implementation
-fn parse_analysis(input: &str) -> ParseResult {
-    let result = pratt_analysis::parse_for_analysis(input);
+fn parse_analysis(input: &str, max_depth: usize) -> ParseResult {
+    let result = pratt_analysis::parse_limited(input, max_depth);
 
     match result.ast {
         Some(ast) => {

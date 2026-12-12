@@ -10,8 +10,31 @@ sidebar:
 
 ## Description
 
-The FHIRPath expression contains invalid syntax that cannot be parsed.
+The FHIRPath expression contains invalid syntax or exceeds the configured parser depth.
 
 ## Help
 
 Check the expression syntax against the FHIRPath specification. Common issues include mismatched parentheses, invalid operators, or incorrect identifier names.
+
+## Parser depth
+
+Fast and analysis modes both enforce `ParserConfig::max_depth`, which defaults to
+100. The limit applies to nested delimiters and to the depth of the syntax tree.
+The parser counts edges from the root to the deepest leaf. For example, `1` has
+depth zero, `1 + 2` has depth one, and `1 + 2 + 3` has depth two.
+Sibling arguments share a level.
+
+Split very long chains into smaller expressions when possible. To use a
+different limit, parse the expression with explicit settings.
+
+```rust
+use octofhir_fhirpath::parser::{parse_with_config, ParserConfig, ParsingMode};
+
+let config = ParserConfig { max_depth: 32, ..ParserConfig::default() };
+let ast = parse_with_config("Patient.name.given", ParsingMode::Fast, config)
+    .into_result()?;
+let result = engine.evaluate_ast(&ast, &context).await?;
+```
+
+Raising the limit increases the stack space that tools handling the tree may
+need. Keep time and memory limits in place for user-supplied expressions.

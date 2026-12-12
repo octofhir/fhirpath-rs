@@ -11,26 +11,30 @@ separate from the standard conformance run.
 After [the overflow fix](https://github.com/octofhir/fhirpath-rs/commit/756d40b500c7017b4bd189abbbeece888491ecfa),
 the date addition, time addition and decimal square cases were rerun in both
 versions. A second targeted run covered the integer and decimal power cases
-and the round case. Both reruns used the same limits. The remaining rows
-retain their results from the [full run](https://github.com/octofhir/fhirpath-rs/commit/b4fb720de35afcea6e3a1c8f418ce3995bde4220).
+and the round case. A third run covered deep parentheses, nested functions,
+chained methods and chained binary operators. The default parser now enforces
+its documented depth limit and rejects all four as required by their syntax
+expectations. All reruns used the original heap cap and wall timeout with no
+optional item or string limits. The remaining rows retain their results from
+the [full run](https://github.com/octofhir/fhirpath-rs/commit/b4fb720de35afcea6e3a1c8f418ce3995bde4220).
 
 ## R5 (51 cases)
 
 Source `fhir-test-cases r5/fhirpath/tests-fhir-r5.xml @ bde5d07950c72143c025919be776c4b2938649f4`
 
-- heap limit — 22
+- heap limit — 21
 - mismatch — 2
-- passed — 22
-- timeout — 5
+- passed — 26
+- timeout — 2
 
 ## R6 (51 cases)
 
 Source `fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919be776c4b2938649f4`
 
-- heap limit — 21
-- mismatch — 4
-- passed — 22
-- timeout — 4
+- heap limit — 20
+- mismatch — 2
+- passed — 26
+- timeout — 3
 
 ## Individual results
 
@@ -66,10 +70,10 @@ Source `fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919b
 | `testHackerRepeatForever` | passed | passed |
 | `testHackerTraceHuge` | heap limit | heap limit |
 | `testHackerRepeatNested` | heap limit | heap limit |
-| `testHackerDeepParentheses` | timeout | mismatch |
-| `testHackerDeepFunctions` | timeout | timeout |
-| `testHackerDeepNot` | heap limit | heap limit |
-| `testHackerDeepOperators` | timeout | mismatch |
+| `testHackerDeepParentheses` | passed | passed |
+| `testHackerDeepFunctions` | passed | passed |
+| `testHackerDeepNot` | passed | passed |
+| `testHackerDeepOperators` | passed | passed |
 | `testHackerNumberPower` | passed | passed |
 | `testHackerNumberDecimalPower` | passed | passed |
 | `testHackerNumberBigDecimal` | passed | passed |

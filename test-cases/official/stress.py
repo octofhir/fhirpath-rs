@@ -41,16 +41,24 @@ def run_case(worker, version, name, max_items=None, max_string_bytes=None):
     return f"abnormal exit {result.returncode}"
 
 
-def main(worker, cases=(), max_items=None, max_string_bytes=None):
+def main(worker, cases=(), max_items=None, max_string_bytes=None, diagnostic_all=False):
     if sys.platform != "win32":
         import resource
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    if cases:
-        # Targeted runs are diagnostic only. Never overwrite full results.
+    if cases or diagnostic_all:
+        # Diagnostic runs never overwrite the standard results.
         for version in ("r5", "r6"):
-            for name in cases:
+            selected = cases
+            if diagnostic_all:
+                suite = json.loads((ROOT / version / "hacker.json").read_text())
+                selected = [test["name"] for test in suite["tests"]]
+            counts = collections.Counter()
+            for name in selected:
                 outcome = run_case(worker, version, name, max_items, max_string_bytes)
                 print(version, name, outcome, flush=True)
+                counts[outcome] += 1
+            if diagnostic_all:
+                print(version, "summary", dict(counts), flush=True)
         return
     lines = [
         "# Isolated HL7 stress results", "",
@@ -85,12 +93,17 @@ def main(worker, cases=(), max_items=None, max_string_bytes=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("worker", type=Path)
-    parser.add_argument("--case", dest="cases", action="append", default=[])
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--case", dest="cases", action="append", default=[])
+    selection.add_argument("--diagnostic-all", action="store_true",
+                           help="Run every case with optional limits without changing STRESS.md")
     parser.add_argument("--max-items", type=int)
     parser.add_argument("--max-string-bytes", type=int)
     args = parser.parse_args()
-    if args.max_items is not None and (not args.cases or args.max_items < 0):
-        parser.error("--max-items requires --case and a nonnegative limit")
-    if args.max_string_bytes is not None and (not args.cases or args.max_string_bytes < 0):
-        parser.error("--max-string-bytes requires --case and a nonnegative limit")
-    main(args.worker.resolve(strict=True), args.cases, args.max_items, args.max_string_bytes)
+    if args.diagnostic_all and (args.max_items is None or args.max_string_bytes is None):
+        parser.error("--diagnostic-all requires --max-items and --max-string-bytes")
+    for name, value in (("--max-items", args.max_items), ("--max-string-bytes", args.max_string_bytes)):
+        if value is not None and (value < 0 or not (args.cases or args.diagnostic_all)):
+            parser.error(f"{name} requires --case or --diagnostic-all and a nonnegative limit")
+    main(args.worker.resolve(strict=True), args.cases, args.max_items,
+         args.max_string_bytes, args.diagnostic_all)

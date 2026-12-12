@@ -227,12 +227,14 @@ pub fn resolve_method_arguments(
 /// so they are registered as `serverCreate`, `serverSearch`, ...; a call such as
 /// `%server.create(r)` or `%server.at(url).search(...)` is resolved to that name here.
 pub fn resolve_method_name(object: &ExpressionNode, method: String) -> String {
-    fn is_server(expr: &ExpressionNode) -> bool {
-        match expr {
-            ExpressionNode::Variable(v) => v.name == "server",
-            ExpressionNode::MethodCall(call) => call.method == "at" && is_server(&call.object),
-            _ => false,
+    fn is_server(mut expr: &ExpressionNode) -> bool {
+        while let ExpressionNode::MethodCall(call) = expr {
+            if call.method != "at" {
+                return false;
+            }
+            expr = &call.object;
         }
+        matches!(expr, ExpressionNode::Variable(v) if v.name == "server")
     }
     const SERVER_METHODS: [(&str, &str); 6] = [
         ("create", "serverCreate"),
@@ -242,8 +244,8 @@ pub fn resolve_method_name(object: &ExpressionNode, method: String) -> String {
         ("search", "serverSearch"),
         ("validate", "serverValidate"),
     ];
-    if is_server(object)
-        && let Some((_, registered)) = SERVER_METHODS.iter().find(|(name, _)| *name == method)
+    if let Some((_, registered)) = SERVER_METHODS.iter().find(|(name, _)| *name == method)
+        && is_server(object)
     {
         return (*registered).to_string();
     }

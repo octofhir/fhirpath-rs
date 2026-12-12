@@ -82,7 +82,7 @@ pub(crate) fn normalized_source(input: &str) -> Result<String, FhirPathError> {
 fn preprocess_input(input: &str) -> Result<String, FhirPathError> {
     let original_input = input;
     let mut result = String::new();
-    let mut chars = input.chars().peekable();
+    let mut chars = input.chars();
     let mut in_string = false;
     let mut string_char = '\0';
 
@@ -106,7 +106,7 @@ fn preprocess_input(input: &str) -> Result<String, FhirPathError> {
                 result.push(ch);
             }
             '/' if !in_string => {
-                match chars.peek() {
+                match chars.clone().next() {
                     Some('/') => {
                         // Single-line comment - skip to end of line
                         chars.next(); // consume the second /
@@ -146,7 +146,7 @@ fn preprocess_input(input: &str) -> Result<String, FhirPathError> {
             }
             '&' if !in_string => {
                 // Handle HTML entities
-                let remaining: String = chars.clone().collect();
+                let remaining = chars.as_str();
                 if remaining.starts_with("lt;") {
                     // Consume "lt;"
                     chars.next();
@@ -202,9 +202,17 @@ fn preprocess_input(input: &str) -> Result<String, FhirPathError> {
 
 /// Parse a FHIRPath expression into an AST using Chumsky Pratt parser
 pub fn parse(input: &str) -> Result<ExpressionNode, FhirPathError> {
-    // Preprocess to remove comments
+    parse_limited(input, super::ParserConfig::default().max_depth)
+}
+
+pub(super) fn parse_limited(
+    input: &str,
+    max_depth: usize,
+) -> Result<ExpressionNode, FhirPathError> {
     let cleaned_input = preprocess_input(input)?;
-    let parser = fhirpath_parser();
+    super::depth::check_source(&cleaned_input, max_depth)
+        .map_err(|message| FhirPathError::parse_error(FP0001, message, input, None))?;
+    let parser = fhirpath_parser(max_depth);
 
     let result = parser.parse(&cleaned_input).into_result();
 
@@ -230,9 +238,10 @@ pub fn parser() -> impl Fn(&str) -> Result<ExpressionNode, FhirPathError> {
 }
 
 /// Main FHIRPath parser using Chumsky's Pratt parsing - fail fast, no error recovery
-fn fhirpath_parser<'a>()
--> impl Parser<'a, &'a str, ExpressionNode, extra::Err<Rich<'a, char>>> + Clone {
-    recursive(|expr| {
+fn fhirpath_parser<'a>(
+    max_depth: usize,
+) -> impl Parser<'a, &'a str, ExpressionNode, extra::Err<Rich<'a, char>>> + Clone {
+    recursive(move |expr| {
         // Atom parsers - the building blocks using shared combinators
         let atom = choice((
             // All literal types (string, number, boolean, datetime)
@@ -638,7 +647,7 @@ fn fhirpath_parser<'a>()
         ));
 
         // Layer 4: Low precedence logical operators (and, xor, or, implies)
-        with_medium_precedence.pratt((
+        let with_logical = with_medium_precedence.pratt((
             // Logical AND - precedence 4
             infix(
                 left(4),
@@ -693,7 +702,13 @@ fn fhirpath_parser<'a>()
                     })
                 },
             ),
-        ))
+        ));
+        with_logical.try_map(move |node, span: SimpleSpan| {
+            if span.end - span.start <= max_depth {
+                return Ok(node);
+            }
+            super::depth::check_tree(node, max_depth).map_err(|message| Rich::custom(span, message))
+        })
     })
     .padded() // Use padded to handle trailing whitespace
     .then_ignore(end())
