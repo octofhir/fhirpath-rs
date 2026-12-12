@@ -1,4 +1,4 @@
-//! `memberOf()` (FHIRPath terminology functions): the value set, system and
+//! `memberOf()` and `%terminologies.translate()` (FHIRPath terminology functions): the value set, system and
 //! code reach the terminology provider in the trait's order, a CodeableConcept
 //! is a member when any of its codings is, and an empty input propagates.
 
@@ -7,8 +7,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use octofhir_fhir_model::EmptyModelProvider;
 use octofhir_fhir_model::terminology::{
-    ConnectionStatus, ExpansionParameters, LookupResult, SubsumptionOutcome, SubsumptionResult,
-    TerminologyProvider, TranslationResult, ValidationResult, ValueSetExpansion,
+    ConnectionStatus, EquivalenceLevel, ExpansionParameters, LookupResult, SubsumptionOutcome,
+    SubsumptionResult, TerminologyProvider, TranslationResult, TranslationTarget, ValidationResult,
+    ValueSetExpansion,
 };
 use octofhir_fhirpath::{
     Collection, EvaluationContext, FhirPathEngine, FhirPathValue, create_function_registry,
@@ -49,13 +50,31 @@ impl TerminologyProvider for OneMemberValueSet {
 
     async fn translate_code(
         &self,
-        _source_code: &str,
-        _target_system: &str,
-        _concept_map_url: Option<&str>,
+        code: &str,
+        system: &str,
+        map: Option<&str>,
     ) -> octofhir_fhir_model::Result<TranslationResult> {
+        let targets = if code == "8867-4"
+            && matches!(system, LOINC | "")
+            && map == Some("http://example.org/ConceptMap/vitals")
+        {
+            vec![TranslationTarget {
+                code: if system.is_empty() {
+                    "pulse"
+                } else {
+                    "heart-rate"
+                }
+                .into(),
+                system: "urn:example".into(),
+                display: None,
+                equivalence: EquivalenceLevel::Equivalent,
+            }]
+        } else {
+            vec![]
+        };
         Ok(TranslationResult {
-            success: false,
-            targets: Vec::new(),
+            success: !targets.is_empty(),
+            targets,
             message: None,
         })
     }
@@ -182,4 +201,29 @@ async fn an_empty_input_is_empty() {
     let obs = json!({ "resourceType": "Observation", "status": "final" });
     let result = evaluate(obs, &format!("code.memberOf('{VITALS}')")).await;
     assert!(result.is_empty(), "expected empty, got {result:?}");
+}
+
+#[tokio::test]
+async fn translate_forwards_code_system_and_map_in_provider_order() {
+    let obs = observation(json!([{ "system": LOINC, "code": "8867-4" }]));
+    for (input, expected) in [("$this.code.coding", "heart-rate"), ("'8867-4'", "pulse")] {
+        let expr = format!(
+            "%terminologies.translate('http://example.org/ConceptMap/vitals', {input}).parameter.where(name = 'match').part.where(name = 'concept').value.code"
+        );
+        let result = evaluate(obs.clone(), &expr).await;
+        assert_eq!(result.len(), 1, "{expr}");
+        assert_eq!(result[0].to_json_value(), expected, "{expr}");
+    }
+}
+
+#[tokio::test]
+async fn translate_does_not_invent_matches_for_unmapped_codes() {
+    for url in [
+        "http://hl7.org/fhir/ConceptMap/cm-address-use-v2",
+        "https://example.org/cm-address-use-v2",
+    ] {
+        let expr =
+            format!("%terminologies.translate('{url}', 'home').parameter.where(name = 'match')");
+        assert!(evaluate(observation(json!([])), &expr).await.is_empty());
+    }
 }

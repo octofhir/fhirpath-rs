@@ -180,14 +180,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         engine = engine.with_validation_provider(validation_provider);
     }
 
-    // Attach HttpTerminologyProvider (tx.fhir.org) for terminology-enabled tests
+    // Resolve the fixture map locally and use tx.fhir.org for other requests.
     let tx_base = match fhir_version.as_str() {
         "r6" => "https://tx.fhir.org/r6",
         "r5" => "https://tx.fhir.org/r5",
         "r4b" => "https://tx.fhir.org/r4b",
         _ => "https://tx.fhir.org/r4",
     };
-    if let Ok(tx) = octofhir_fhir_model::HttpTerminologyProvider::new(tx_base.to_string()) {
+    if let Ok(tx) = fhirpath_dev_tools::test_terminology::TestTerminology::new(tx_base.to_string())
+    {
         let tx_arc: std::sync::Arc<dyn octofhir_fhir_model::terminology::TerminologyProvider> =
             std::sync::Arc::new(tx);
         engine = engine.with_terminology_provider(tx_arc.clone());
@@ -228,6 +229,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         };
 
+        if test_suite.name == "hacker" {
+            eprintln!("Skipping isolated stress suite. Run just test-official-stress.");
+            continue;
+        }
         println!("📝 Test Suite: {}", test_suite.name);
         if let Some(desc) = &test_suite.description {
             println!("📋 Description: {desc}");

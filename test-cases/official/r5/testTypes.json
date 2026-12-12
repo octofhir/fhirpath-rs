@@ -1,6 +1,6 @@
 {
   "name": "testTypes",
-  "source": "fhir-test-cases r5/fhirpath/tests-fhir-r5.xml @ 4435b9d",
+  "source": "fhir-test-cases r5/fhirpath/tests-fhir-r5.xml @ bde5d07950c72143c025919be776c4b2938649f4",
   "fhirVersion": "r5",
   "tests": [
     {
@@ -627,6 +627,52 @@
     {
       "name": "testStringLiteralConvertsToIntegerFalse",
       "expression": "'a'.convertsToInteger().not()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "convertsToInteger",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testStringLiteralConvertsToIntegerTooSmall",
+      "expression": "'-9999999999'.convertsToInteger()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "convertsToInteger",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testStringLiteralConvertsToIntegerMin",
+      "expression": "'-2147483648'.convertsToInteger()",
       "input": null,
       "inputfile": "patient-example.json",
       "expected": [
@@ -2443,6 +2489,524 @@
         {
           "type": "string",
           "value": "1 week"
+        }
+      ]
+    },
+    {
+      "name": "testStringDateTimeConvertsToDate",
+      "expression": "'2015-02-04T14:34'.convertsToDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "description": "a string with a time is a dateTime, not a date: it is not converted",
+      "testing": "convertsToDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testStringBadDayConvertsToDate",
+      "expression": "'2015-02-30'.convertsToDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "description": "the string must be a real date",
+      "testing": "convertsToDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testStringLeapDayConvertsToDate",
+      "expression": "'2016-02-29'.convertsToDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "convertsToDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testStringBadMonthConvertsToDate",
+      "expression": "'2015-13'.convertsToDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "convertsToDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testStringNotADateConvertsToDate",
+      "expression": "'not-a-date'.convertsToDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "convertsToDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testDateTimeLiteralConvertsToDate",
+      "expression": "@2015-02-04T14:34:28Z.convertsToDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "description": "a DateTime converts to a Date",
+      "testing": "convertsToDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testDateLiteralConvertsToDate",
+      "expression": "@2015-02.convertsToDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "convertsToDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIntegerConvertsToDate",
+      "expression": "1.convertsToDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "convertsToDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testDateConvertsToDate",
+      "expression": "Patient.birthDate.convertsToDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "convertsToDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testDateTimeConvertsToDate",
+      "expression": "Patient.birthDate.extension('http://hl7.org/fhir/StructureDefinition/patient-birthTime').value.convertsToDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "convertsToDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testStringYearToDate",
+      "expression": "'2015'.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2015"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate",
+      "outputTypes": [
+        "date"
+      ],
+      "outputs": [
+        {
+          "type": "date",
+          "value": "@2015"
+        }
+      ]
+    },
+    {
+      "name": "testStringMonthToDate",
+      "expression": "'2015-02'.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2015-02"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate",
+      "outputTypes": [
+        "date"
+      ],
+      "outputs": [
+        {
+          "type": "date",
+          "value": "@2015-02"
+        }
+      ]
+    },
+    {
+      "name": "testStringDayToDate",
+      "expression": "'2015-02-04'.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2015-02-04"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate",
+      "outputTypes": [
+        "date"
+      ],
+      "outputs": [
+        {
+          "type": "date",
+          "value": "@2015-02-04"
+        }
+      ]
+    },
+    {
+      "name": "testStringDayToDateEquals",
+      "expression": "'2015-02-04'.toDate() = @2015-02-04",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testStringDateTimeToDate",
+      "expression": "'2015-02-04T14:34'.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "description": "a string with a time is not converted",
+      "testing": "toDate"
+    },
+    {
+      "name": "testStringBadDayToDate",
+      "expression": "'2015-02-30'.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate"
+    },
+    {
+      "name": "testStringNotADateToDate",
+      "expression": "'not-a-date'.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate"
+    },
+    {
+      "name": "testIntegerToDate",
+      "expression": "1.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate"
+    },
+    {
+      "name": "testDateLiteralToDate",
+      "expression": "@2015-02-04.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2015-02-04"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate",
+      "outputTypes": [
+        "date"
+      ],
+      "outputs": [
+        {
+          "type": "date",
+          "value": "@2015-02-04"
+        }
+      ]
+    },
+    {
+      "name": "testDateTimeLiteralToDate",
+      "expression": "@2024-01-15T23:30:00-05:00.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2024-01-15"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "description": "the date part of the DateTime, as written: the timezone is not applied",
+      "testing": "toDate",
+      "outputTypes": [
+        "date"
+      ],
+      "outputs": [
+        {
+          "type": "date",
+          "value": "@2024-01-15"
+        }
+      ]
+    },
+    {
+      "name": "testPartialDateTimeLiteralToDate",
+      "expression": "@2015-02T.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2015-02"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate",
+      "outputTypes": [
+        "date"
+      ],
+      "outputs": [
+        {
+          "type": "date",
+          "value": "@2015-02"
+        }
+      ]
+    },
+    {
+      "name": "testEmptyToDate",
+      "expression": "{}.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate"
+    },
+    {
+      "name": "testCollectionToDate",
+      "expression": "('2015' | '2016').toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "description": "toDate on more than one item is an error",
+      "expectError": true,
+      "invalidKind": "execution",
+      "testing": "toDate"
+    },
+    {
+      "name": "testDateToDate",
+      "expression": "Patient.birthDate.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1974-12-25"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "testing": "toDate",
+      "outputTypes": [
+        "date"
+      ],
+      "outputs": [
+        {
+          "type": "date",
+          "value": "@1974-12-25"
+        }
+      ]
+    },
+    {
+      "name": "testDateTimeToDate",
+      "expression": "Patient.birthDate.extension('http://hl7.org/fhir/StructureDefinition/patient-birthTime').value.toDate()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1974-12-25"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypes"
+      ],
+      "description": "the timezone (-05:00) is not applied",
+      "testing": "toDate",
+      "outputTypes": [
+        "date"
+      ],
+      "outputs": [
+        {
+          "type": "date",
+          "value": "@1974-12-25"
         }
       ]
     }

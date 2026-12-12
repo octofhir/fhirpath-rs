@@ -191,6 +191,8 @@ async fn document_results_can_be_analyzed_and_navigated() {
         let focus = model.get_type("Bundle").await.unwrap();
         for expression in [
             "Bundle.section('s', 'c').entry('s', 'c').id",
+            "Bundle.section('s', 'c').isKnown()",
+            "Bundle.section('s', 'c').hasData()",
             "Bundle.resources('s', 'c', 'Observation').value",
             "Bundle.resources('s', 'c').category.coding.code",
             "Bundle.resources('s', 'c').value.toString()",
@@ -208,5 +210,55 @@ async fn document_results_can_be_analyzed_and_navigated() {
                 result.analysis.diagnostics
             );
         }
+    }
+}
+
+#[tokio::test]
+async fn nested_sections_use_their_own_composition() {
+    let model = Arc::new(EmbeddedSchemaProvider::new(ModelFhirVersion::R5));
+    let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model.clone())
+        .await
+        .unwrap();
+    let composition = serde_json::json!({
+        "resourceType": "Composition",
+        "subject": [{"reference": "Patient/1"}],
+        "section": [{
+            "title": "parent",
+            "section": [{
+                "focus": {"reference": "Patient/1"},
+                "emptyReason": {"coding": [{"system": "urn:other", "code": "nilknown"}]}
+            }]
+        }]
+    });
+    let context = EvaluationContext::new(
+        Collection::single(FhirPathValue::resource(composition)),
+        model,
+        None,
+        None,
+        None,
+    );
+    for (expression, expected) in [
+        ("Composition.section.section.sameSubject()", true),
+        ("Composition.section.section.isKnown()", false),
+        ("Composition.section.section.hasData()", true),
+        ("Composition.section.hasData()", false),
+        ("Composition.section.section.focus.isKnown()", false),
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert_eq!(result.value.len(), 1, "{expression}");
+        assert_eq!(
+            result.value.first().unwrap().to_json_value(),
+            expected,
+            "{expression}"
+        );
+    }
+    for expression in [
+        "Composition.section.isKnown(1)",
+        "Composition.section.hasData(1)",
+    ] {
+        assert!(
+            engine.evaluate(expression, &context).await.is_err(),
+            "{expression}"
+        );
     }
 }

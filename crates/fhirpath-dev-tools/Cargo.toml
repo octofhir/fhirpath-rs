@@ -14,6 +14,8 @@ publish = false
 
 [features]
 default = []
+# Only the isolated coverage workers need a bounded allocator.
+stress-worker = ["dep:cap"]
 
 [[bin]]
 name = "test-runner"
@@ -45,6 +47,7 @@ serde_json = { workspace = true }
 serde = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 anyhow = { workspace = true }
+cap = { version = "0.1.2", optional = true }
 log = { workspace = true }
 env_logger = "0.11"
 clap = { workspace = true }
@@ -53,6 +56,4 @@ quick-xml = { workspace = true }
 roxmltree = "0.21"
 sysinfo = "0.40.1"
 pprof = { version = "0.15", features = ["flamegraph"] }
-
-[dev-dependencies]
 async-trait = { workspace = true }

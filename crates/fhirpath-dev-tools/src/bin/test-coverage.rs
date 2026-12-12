@@ -23,6 +23,12 @@ use clap::{Arg, Command};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+// The separate stress driver starts one short-lived worker per case. The
+// allocator guard is local to this private binary, never to library consumers.
+#[cfg(feature = "stress-worker")]
+#[global_allocator]
+static HEAP: cap::Cap<std::alloc::System> = cap::Cap::new(std::alloc::System, 128 * 1024 * 1024);
+
 // Integration test runner functionality
 mod integration_test_runner {
     use fhirpath_dev_tools::test_support::{
@@ -119,7 +125,7 @@ mod integration_test_runner {
                 engine = engine.with_validation_provider(validation_provider);
             }
 
-            // Attach real terminology provider (tx.fhir.org) by default, matching model provider version
+            // Use the fixture map and match the HTTP provider to the model version.
             let provider_version = model_provider
                 .get_fhir_version()
                 .await
@@ -132,7 +138,7 @@ mod integration_test_runner {
                 _ => "r4",
             };
             let tx_base = format!("https://tx.fhir.org/{tx_path}");
-            if let Ok(tx) = octofhir_fhir_model::HttpTerminologyProvider::new(tx_base) {
+            if let Ok(tx) = fhirpath_dev_tools::test_terminology::TestTerminology::new(tx_base) {
                 let tx_arc: std::sync::Arc<
                     dyn octofhir_fhir_model::terminology::TerminologyProvider,
                 > = std::sync::Arc::new(tx);
@@ -548,9 +554,6 @@ mod integration_test_runner {
                     .await
                 {
                     Err(_) => {
-                        if test.expect_error.unwrap_or(false) {
-                            return TestResult::Passed;
-                        }
                         return TestResult::Error {
                             error: format!("Evaluation timed out after {timeout_ms}ms"),
                         };
@@ -658,13 +661,21 @@ mod integration_test_runner {
                 println!();
             }
 
-            // A whole group marked mode="custom" is non-standard, whatever its tests say.
-            if suite.mode.as_deref() == Some("custom") && suite.name != "documentFunctions" {
+            // A Tokio timeout cannot preempt synchronous work. Keep the resource
+            // stress suite in its own process with external time and heap limits.
+            let skip = if suite.name == "hacker" {
+                Some("isolated stress suite (just test-official-stress)")
+            } else if suite.mode.as_deref() == Some("custom") && suite.name != "documentFunctions" {
+                Some("group mode=custom (non-standard extension functions)")
+            } else {
+                None
+            };
+            if let Some(reason) = skip {
                 for test in &suite.tests {
                     results.insert(
                         test.name.clone(),
                         TestResult::Skipped {
-                            reason: "group mode=custom (non-standard extension functions)".into(),
+                            reason: reason.into(),
                         },
                     );
                 }
@@ -717,7 +728,8 @@ mod integration_test_runner {
         pub async fn run_and_report_quiet<P: AsRef<Path>>(
             &mut self,
             path: P,
-        ) -> Result<(TestStats, Option<String>), Box<dyn std::error::Error>> {
+        ) -> Result<(TestStats, Option<String>, Option<String>), Box<dyn std::error::Error>>
+        {
             let suite = self.load_test_suite(&path)?;
             let results = self.run_test_suite(&suite).await;
 
@@ -782,7 +794,7 @@ mod integration_test_runner {
                 .clone()
                 .or_else(|| suite.fhir_version.as_ref().map(|v| format!("official-{v}")));
 
-            Ok((stats, category))
+            Ok((stats, category, suite.source))
         }
     }
 }
@@ -813,6 +825,13 @@ async fn main() -> Result<()> {
                 .value_name("VERSION")
                 .value_parser(["r5", "r6"])
                 .help("Run the official fhir-test-cases suite for this FHIR version (report only, no compliance gate)"),
+        )
+        .arg(
+            Arg::new("stress-case")
+                .long("stress-case")
+                .requires("official")
+                .value_name("NAME")
+                .hide(true),
         )
         .arg(
             Arg::new("require-classifications")
@@ -868,7 +887,31 @@ async fn main() -> Result<()> {
         .with_strict_casts(official.is_some())
         .with_verbose(false);
 
+    if let Some(name) = matches.get_one::<String>("stress-case") {
+        #[cfg(not(feature = "stress-worker"))]
+        anyhow::bail!("Isolated case {name} requires the stress-worker feature");
+        #[cfg(feature = "stress-worker")]
+        {
+            use integration_test_runner::TestResult;
+            let suite = runner
+                .load_test_suite(specs_dir.join("hacker.json"))
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            let case = suite
+                .tests
+                .iter()
+                .find(|t| &t.name == name)
+                .ok_or_else(|| anyhow::anyhow!("Unknown stress case {name}"))?;
+            std::process::exit(match runner.run_test(case).await {
+                TestResult::Passed => 0,
+                TestResult::Failed { .. } => 10,
+                TestResult::Error { .. } => 11,
+                TestResult::Skipped { .. } => 12,
+            });
+        }
+    }
+
     let mut test_results = Vec::new();
+    let mut sources = std::collections::BTreeSet::new();
     let mut processed = 0;
     // Optional per-suite timeout (milliseconds) to avoid hangs
     let suite_timeout_ms: u64 = std::env::var("FHIRPATH_TEST_SUITE_TIMEOUT_MS")
@@ -895,7 +938,10 @@ async fn main() -> Result<()> {
             )
             .await
             {
-                Ok(Ok((stats, category))) => {
+                Ok(Ok((stats, category, source))) => {
+                    if official.is_some() {
+                        sources.extend(source);
+                    }
                     // Show ERROR status if there are evaluation errors, otherwise show pass/fail info
                     if stats.errored > 0 {
                         println!(
@@ -989,9 +1035,9 @@ async fn main() -> Result<()> {
         Some(version) => format!(
             "just test-official-{version}` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --official {version}"
         ),
-        None => "just test-coverage` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --min-tests 1176".to_string(),
+        None => "just test-coverage` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --min-tests 1291".to_string(),
     };
-    let report = generate_coverage_report(&test_results, &command);
+    let report = generate_coverage_report(&test_results, &command, &sources);
     fs::write(&output_file, report)?;
 
     let total_tests: usize = test_results.iter().map(|(_, r, _)| r.total).sum();
@@ -1113,6 +1159,7 @@ fn get_all_test_files(specs_path: &Path, skip_official: bool) -> Vec<PathBuf> {
 fn generate_coverage_report(
     test_results: &[(String, TestStats, Option<String>)],
     command: &str,
+    sources: &std::collections::BTreeSet<String>,
 ) -> String {
     let now: DateTime<Utc> = Utc::now();
     let timestamp = now.format("%Y-%m-%d").to_string();
@@ -1138,7 +1185,9 @@ Implementation: fhirpath-rs (octofhir-fhirpath)
 
 ## Executive Summary
 
-This report provides a comprehensive analysis of the current FHIRPath implementation's compliance with the official FHIRPath test suites.
+{}
+
+Translation against the [HL7 R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/cm-address-use-v2.json.html) uses its published local fixture. Other terminology calls use the configured HTTP provider.
 
 ### Overall Statistics
 
@@ -1155,6 +1204,15 @@ This report provides a comprehensive analysis of the current FHIRPath implementa
 
 "#,
         timestamp,
+        if sources.is_empty() {
+            "This report covers the curated CI suite.".to_owned()
+        } else {
+            sources
+                .iter()
+                .map(|s| format!("Source `{s}`"))
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        },
         total_suites,
         total_tests,
         total_passed,
@@ -1178,6 +1236,14 @@ This report provides a comprehensive analysis of the current FHIRPath implementa
             0.0
         }
     );
+
+    if total_skipped > 0 && total_tests > total_skipped {
+        let executed = total_tests - total_skipped;
+        report.push_str(&format!(
+            "Of {executed} executed tests, {total_passed} passed ({:.1}%). The full-suite rate above includes skipped tests in the denominator. See the [isolated stress results](test-cases/official/STRESS.md) for the separately run `hacker` group.\n\n",
+            100.0 * total_passed as f64 / executed as f64
+        ));
+    }
 
     // Group by categories
     let mut category_groups = std::collections::BTreeMap::new();
@@ -1227,7 +1293,9 @@ This report provides a comprehensive analysis of the current FHIRPath implementa
             report.push_str("No test suites in this category.\n\n");
         } else {
             for (name, stats) in results {
-                let status = if stats.errored > 0 {
+                let status = if stats.skipped > 0 {
+                    format!("({} skipped, {} errors)", stats.skipped, stats.errored)
+                } else if stats.errored > 0 {
                     format!("(⚠️ {} errors)", stats.errored)
                 } else if stats.passed == 0 {
                     "(Not implemented)".to_string()
@@ -1333,7 +1401,9 @@ This report provides a comprehensive analysis of the current FHIRPath implementa
     } else {
         for (name, stats, category) in &major_issues {
             let cat_str = category.as_deref().unwrap_or("uncategorized");
-            let status = if stats.passed == 0 {
+            let status = if stats.skipped == stats.total && stats.total > 0 {
+                "Skipped"
+            } else if stats.passed == 0 {
                 "Missing"
             } else {
                 "Issues"
@@ -1376,7 +1446,7 @@ This report provides a comprehensive analysis of the current FHIRPath implementa
     report.push_str(&format!(
         r#"## Summary
 
-The fhirpath-rs implementation currently passes approximately **{:.1}% of all FHIRPath tests**.
+The engine passed **{:.1}% of the cases in this report**, including any skipped cases in the denominator.
 
 ### Key Statistics
 - **Test Suites**: {}

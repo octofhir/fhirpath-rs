@@ -1,11 +1,13 @@
 # FHIRPath Test Coverage Report
 
-Generated on: 2026-12-10
+Generated on: 2026-12-12
 Implementation: fhirpath-rs (octofhir-fhirpath)
 
 ## Executive Summary
 
-This report provides a comprehensive analysis of the current FHIRPath implementation's compliance with the official FHIRPath test suites.
+This report covers the curated CI suite.
+
+Translation against the [HL7 R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/cm-address-use-v2.json.html) uses its published local fixture. Other terminology calls use the configured HTTP provider.
 
 ### Overall Statistics
 
@@ -101,7 +103,7 @@ None currently.
 
 ## Summary
 
-The fhirpath-rs implementation currently passes approximately **100.0% of all FHIRPath tests**.
+The engine passed **100.0% of the cases in this report**, including any skipped cases in the denominator.
 
 ### Key Statistics
 - **Test Suites**: 16
@@ -110,5 +112,5 @@ The fhirpath-rs implementation currently passes approximately **100.0% of all FH
 
 ---
 
-*Report generated on: 2026-12-10 08:23:49*
-*Command: `just test-coverage` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --min-tests 1176`*
+*Report generated on: 2026-12-12 20:43:34*
+*Command: `just test-coverage` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --min-tests 1291`*

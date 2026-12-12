@@ -1,0 +1,1160 @@
+{
+  "name": "testComplexEquality",
+  "description": "equality and equivalence of complex values, and the functions that use them (union, distinct, in, intersect, exclude, subsetOf). See patient-equality.json for how the names differ",
+  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919be776c4b2938649f4",
+  "fhirVersion": "r6",
+  "tests": [
+    {
+      "name": "testComplexEquality1",
+      "expression": "Patient.name[0] = Patient.name[1]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "the left has fewer children than the right: not equal (#2843)",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality2",
+      "expression": "Patient.name[1] = Patient.name[0]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "the right has fewer children than the left: not equal",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality3",
+      "expression": "Patient.name[0] != Patient.name[1]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "!=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality4",
+      "expression": "Patient.name[1] != Patient.name[0]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "!=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality5",
+      "expression": "Patient.name[1] = Patient.name[2]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "the same children and values",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality6",
+      "expression": "Patient.name[1] != Patient.name[2]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "!=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality7",
+      "expression": "Patient.name[1] = Patient.name[5]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "the order of different children in the instance does not matter",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality8",
+      "expression": "Patient.name[3] = Patient.name[4]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "the order of the repeats of a child does matter",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality9",
+      "expression": "Patient.name[1] = Patient.name[3]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "fewer repeats of a child",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality10",
+      "expression": "Patient.name[3] = Patient.name[1]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "more repeats of a child",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality11",
+      "expression": "Patient.name[6] = Patient.name[7]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "a nested child is missing on the left",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality12",
+      "expression": "Patient.name[7] = Patient.name[6]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "a nested child is missing on the right",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality13",
+      "expression": "Patient.name[1] = Patient.name[6]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "a complex child is missing on the left",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality14",
+      "expression": "Patient.name[6] = Patient.name[1]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "a complex child is missing on the right",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality15",
+      "expression": "Patient.name[1] = Patient.name[10]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "an extension is a child",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality16",
+      "expression": "Patient.name[10] = Patient.name[1]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "an extension is a child",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality17",
+      "expression": "Patient.name[1] = Patient.name[9]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "an element id is part of the content, so the names are not equal",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality18",
+      "expression": "Patient.name[9] = Patient.name[1]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "an element id is part of the content, so the names are not equal",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality19",
+      "expression": "Patient.name[1] = Patient.name[8]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "an extension on a primitive child is part of the child, so the names are not equal",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality20",
+      "expression": "Patient.name[8] = Patient.name[1]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "an extension on a primitive child is part of the child, so the names are not equal",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality21",
+      "expression": "Patient.name[10] = Patient.name[11]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "extension values of different types",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality22",
+      "expression": "Patient.name[1] = Patient.name[12]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "string values differ in case",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality23",
+      "expression": "Patient.contact[0] = Patient.contact[1]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "a difference deep in a child",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality24",
+      "expression": "Patient.contact[1] = Patient.contact[0]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "a difference deep in a child",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality25",
+      "expression": "Patient.contact[0] = Patient.contact[0]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality26",
+      "expression": "Patient = %resource",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "a whole resource",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality27",
+      "expression": "(Patient.name[0] | Patient.name[1]).count()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        2
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "union only drops items that are equal",
+      "testing": "|",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality28",
+      "expression": "(Patient.name[1] | Patient.name[0]).count()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        2
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "|",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality29",
+      "expression": "(Patient.name[1] | Patient.name[2] | Patient.name[5]).count()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        1
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "|",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality30",
+      "expression": "Patient.name.take(8).distinct().count()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        6
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "name[1], name[2] and name[5] are the same",
+      "testing": "distinct",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "6"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality31",
+      "expression": "Patient.name[1].combine(Patient.name[0]).distinct().count()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        2
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "distinct",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality32",
+      "expression": "Patient.name[0].combine(Patient.name[1]).distinct().count()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        2
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "distinct",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality33",
+      "expression": "Patient.name[1].combine(Patient.name[0]).isDistinct()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "isDistinct",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality34",
+      "expression": "Patient.name[0].combine(Patient.name[1]).isDistinct()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "isDistinct",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality35",
+      "expression": "Patient.name[1].combine(Patient.name[2]).isDistinct()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "isDistinct",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality36",
+      "expression": "Patient.name[0] in Patient.name.skip(1)",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "in",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality37",
+      "expression": "Patient.name.skip(1) contains Patient.name[0]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "contains",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality38",
+      "expression": "Patient.name[1] in Patient.name.skip(4)",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "in",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality39",
+      "expression": "Patient.name.take(2).intersect(Patient.name[1]).count()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        1
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "intersect",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality40",
+      "expression": "Patient.name.take(2).intersect(Patient.name[0]).count()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        1
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "intersect",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality41",
+      "expression": "Patient.name.take(2).exclude(Patient.name[0]).count()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        1
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "exclude",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality42",
+      "expression": "Patient.name.take(2).exclude(Patient.name[1]).count()",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        1
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "exclude",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality43",
+      "expression": "Patient.name[0].subsetOf(Patient.name.skip(1))",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "subsetOf",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality44",
+      "expression": "Patient.name.skip(1).supersetOf(Patient.name[0])",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "supersetOf",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality45",
+      "expression": "Patient.name[1] ~ Patient.name[12]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "description": "equivalence of complex values: string values are compared ignoring case",
+      "testing": "~",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality46",
+      "expression": "Patient.name[0] ~ Patient.name[1]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "~",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality47",
+      "expression": "Patient.name[1] ~ Patient.name[0]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "~",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality48",
+      "expression": "Patient.name[1] !~ Patient.name[0]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "!~",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testComplexEquality49",
+      "expression": "Patient.name[6] ~ Patient.name[7]",
+      "input": null,
+      "inputfile": "patient-equality.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testComplexEquality"
+      ],
+      "testing": "~",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    }
+  ]
+}

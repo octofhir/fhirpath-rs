@@ -146,10 +146,20 @@ The engine tracks FHIRPath 3.x (STU3, with the 3.1 CI build in [`spec/`](spec/))
 
 - **Curated gate**: `just test-coverage` runs 1291 tests (the R5 suite plus FHIRPath 3
   features) and every one must pass. See [TEST_COVERAGE.md](TEST_COVERAGE.md).
-- **Official suites**: the current [fhir-test-cases](https://github.com/FHIR/fhir-test-cases)
-  R5 and R6 suites live in [`test-cases/official`](test-cases/official/) and run with
-  `just test-official-r5` / `just test-official-r6` (report only). Of the tests that run,
-  98.7% (R5) and 98.8% (R6) pass; the Java RI `documentFunctions` group is skipped.
+- **Official suites** use the [10 December 2026 HL7 snapshot](https://github.com/FHIR/fhir-test-cases/commit/bde5d07950c72143c025919be776c4b2938649f4).
+  Run `just test-official-r5` and `just test-official-r6` for the report-only suites.
+  Both versions include 142 document-extension tests. Each also includes 51 stress
+  cases run [separately](test-cases/official/STRESS.md) via `just test-official-stress`.
+
+| Official suite | Total | Executed | Passed | Passed among executed |
+|---|---:|---:|---:|---:|
+| [R5](TEST_COVERAGE_OFFICIAL_R5.md) | 1,925 | 1,874 | 1,758 | 93.8% |
+| [R6](TEST_COVERAGE_OFFICIAL_R6.md) | 1,921 | 1,870 | 1,754 | 93.8% |
+
+The pass rate across all cases is 91.3% for each version when the 51 separately
+run stress tests are included in the denominator. Each standard run has 83
+mismatches and 33 errors. See the [test methodology](test-cases/official/) for
+input verification and terminology fixtures.
 
 FHIRPath 3.x features include instance selectors (`Coding { system: 'x', code: 'y' }`,
 `{ : }`), `sort()` with `asc`/`desc`, `pathname()`, the Long type with `toLong()`,

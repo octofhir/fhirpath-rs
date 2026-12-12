@@ -5,10 +5,16 @@ title: Conformance differences
 The engine targets FHIRPath 3.x. Official R5/R6 snapshots are run unchanged, including
 the document extensions. `just test-coverage` remains a separate curated gate.
 
-## Remaining snapshot differences
+## Snapshot differences
 
-Seven cases in each official snapshot disagree with the checked-in FHIRPath 3.x
-specification. They remain reported as failures, not rewritten or counted as passes.
+The [10 December 2026 snapshot](https://github.com/FHIR/fhir-test-cases/commit/bde5d07950c72143c025919be776c4b2938649f4)
+adds tests covering large exponents, quantity arithmetic, type names and result types.
+These groups account for most unresolved cases. The generated R5 and R6 reports
+list each failure. The 51 stress cases per version run separately in bounded
+processes via `just test-official-stress`.
+
+Seven previously investigated cases in each official snapshot disagree with
+the checked-in FHIRPath 3.x specification. They remain reported as failures.
 
 | Cases | Engine behavior and specification |
 |---|---|
@@ -41,8 +47,8 @@ described an older engine. Against this working tree based on 0.5.1:
   CLI/LSP static analysis entry points.
 - FHIR primitive metadata, date-only dateTime and primitive casts have regression
   coverage with embedded schemas for explicit FHIR versions.
-- The current Quantity/UCUM suites pass except the three calendar expectations
-  listed above; the UCUM dependency already generates its registry from UCUM XML.
+- The UCUM dependency generates its registry from UCUM XML. The expanded
+  snapshots still contain unresolved quantity arithmetic and comparison cases.
 - Exact source decimals have a lossless input API without global serde features.
 - `octofhir-fhirschema` 0.3.34 can be consumed without default features: no
   canonical-manager or HTTP client is required by that standalone library consumer.

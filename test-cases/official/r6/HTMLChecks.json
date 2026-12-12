@@ -1,6 +1,6 @@
 {
   "name": "HTMLChecks",
-  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ 4435b9d",
+  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919be776c4b2938649f4",
   "fhirVersion": "r6",
   "tests": [
     {
@@ -96,6 +96,81 @@
         {
           "type": "boolean",
           "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "htmlTest05",
+      "expression": "Bundle.entry.resource.where(id='p-inline').text.div.htmlChecks()",
+      "input": null,
+      "inputfile": "bundle-html-p-nesting.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "HTMLChecks"
+      ],
+      "description": "inline content inside a p is allowed",
+      "mode": "html",
+      "testing": "htmlChecks",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "htmlTest06",
+      "expression": "Bundle.entry.resource.where(id='p-nested-p').text.div.htmlChecks()",
+      "input": null,
+      "inputfile": "bundle-html-p-nesting.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "HTMLChecks"
+      ],
+      "description": "a p cannot contain a p",
+      "mode": "html",
+      "testing": "htmlChecks",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "htmlTest07",
+      "expression": "Bundle.entry.resource.where(id='p-table').text.div.htmlChecks()",
+      "input": null,
+      "inputfile": "bundle-html-p-nesting.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "HTMLChecks"
+      ],
+      "description": "a p cannot contain a table",
+      "mode": "html",
+      "testing": "htmlChecks",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
         }
       ]
     }

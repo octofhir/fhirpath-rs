@@ -1,0 +1,571 @@
+{
+  "name": "testLargeExponents",
+  "description": "Decimals and quantities with a very large or very small exponent: an engine must not write these values out in full",
+  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919be776c4b2938649f4",
+  "fhirVersion": "r6",
+  "tests": [
+    {
+      "name": "testLargeExponentQtyEqualOtherUnit",
+      "expression": "Parameters.parameter[0].value = 1 'g'",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a huge quantity is not converted to canonical units, so it can't be compared to a quantity in other units",
+      "testing": "="
+    },
+    {
+      "name": "testLargeExponentQtyEqualSameUnit",
+      "expression": "Parameters.parameter[0].value = 1 'kg'",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a huge quantity compared to a quantity in the same units",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testLargeExponentQtyEquivalentOtherUnit",
+      "expression": "Parameters.parameter[0].value ~ 1 'g'",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a huge quantity is not converted to canonical units, so it is not equivalent to a quantity in other units",
+      "testing": "~",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testLargeExponentQtyEquivalentSameUnit",
+      "expression": "Parameters.parameter[0].value ~ 1 'kg'",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a huge quantity compared to a quantity in the same units",
+      "testing": "~",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testLargeExponentQtyLessOtherUnit",
+      "expression": "Parameters.parameter[0].value < 1 'g'",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a huge quantity is not converted to canonical units, so it can't be ordered against a quantity in other units",
+      "testing": "<"
+    },
+    {
+      "name": "testLargeExponentQtyGreaterSameUnit",
+      "expression": "Parameters.parameter[0].value > 1 'kg'",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a huge quantity ordered against a quantity in the same units",
+      "testing": ">",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testLargeExponentQtyToString",
+      "expression": "Parameters.parameter[0].value.toString()",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        "1E+999999999 'kg'"
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a huge quantity is converted to a string with an exponent",
+      "testing": "toString",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "1E+999999999 'kg'"
+        }
+      ]
+    },
+    {
+      "name": "testLargeExponentQtyTimes",
+      "expression": "Parameters.parameter[0].value * 2 'kg'",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "arithmetic on a huge quantity gives empty",
+      "testing": "*"
+    },
+    {
+      "name": "testLargeExponentQtyDivide",
+      "expression": "Parameters.parameter[0].value / 2 'kg'",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "arithmetic on a huge quantity gives empty",
+      "testing": "/"
+    },
+    {
+      "name": "testLargeExponentQtyLowBoundary",
+      "expression": "Parameters.parameter[0].value.lowBoundary()",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "the boundary of a huge quantity is empty",
+      "testing": "lowBoundary"
+    },
+    {
+      "name": "testLargeExponentQtyEqualOtherUnitElement",
+      "expression": "Parameters.parameter[0].value = 1 'g'",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "as testLargeExponentQtyEqualOtherUnit, using the element model",
+      "mode": "element",
+      "testing": "="
+    },
+    {
+      "name": "testLargeExponentQtyToStringElement",
+      "expression": "Parameters.parameter[0].value.toString()",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        "1E+999999999 'kg'"
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "as testLargeExponentQtyToString, using the element model",
+      "mode": "element",
+      "testing": "toString",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "1E+999999999 'kg'"
+        }
+      ]
+    },
+    {
+      "name": "testSmallExponentQtyEquivalentSameUnit",
+      "expression": "Parameters.parameter[1].value ~ 0 'kg'",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a tiny quantity rounds to zero at the precision of 0 'kg'",
+      "testing": "~",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSmallExponentQtyToString",
+      "expression": "Parameters.parameter[1].value.toString()",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        "1E-999999999 'kg'"
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a tiny quantity is converted to a string with an exponent",
+      "testing": "toString",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "1E-999999999 'kg'"
+        }
+      ]
+    },
+    {
+      "name": "testLargeExponentDecPlus",
+      "expression": "Parameters.parameter[2].value + 1",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "arithmetic on a huge decimal gives empty",
+      "testing": "+"
+    },
+    {
+      "name": "testLargeExponentDecMinus",
+      "expression": "Parameters.parameter[2].value - 1",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "arithmetic on a huge decimal gives empty",
+      "testing": "-"
+    },
+    {
+      "name": "testLargeExponentDecTimes",
+      "expression": "Parameters.parameter[2].value * 2",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "arithmetic on a huge decimal gives empty",
+      "testing": "*"
+    },
+    {
+      "name": "testLargeExponentDecDivide",
+      "expression": "Parameters.parameter[2].value / 2",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "arithmetic on a huge decimal gives empty",
+      "testing": "/"
+    },
+    {
+      "name": "testLargeExponentDecDiv",
+      "expression": "Parameters.parameter[2].value div 2",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "arithmetic on a huge decimal gives empty",
+      "testing": "div"
+    },
+    {
+      "name": "testLargeExponentDecMod",
+      "expression": "Parameters.parameter[2].value mod 2",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "arithmetic on a huge decimal gives empty",
+      "testing": "mod"
+    },
+    {
+      "name": "testLargeExponentDecRound",
+      "expression": "Parameters.parameter[2].value.round(2)",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "rounding a huge decimal gives empty",
+      "testing": "round"
+    },
+    {
+      "name": "testLargeExponentDecLowBoundary",
+      "expression": "Parameters.parameter[2].value.lowBoundary()",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "the boundary of a huge decimal is empty",
+      "testing": "lowBoundary"
+    },
+    {
+      "name": "testLargeExponentDecHighBoundary",
+      "expression": "Parameters.parameter[2].value.highBoundary()",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "the boundary of a huge decimal is empty",
+      "testing": "highBoundary"
+    },
+    {
+      "name": "testLargeExponentDecEqual",
+      "expression": "Parameters.parameter[2].value = 1",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a huge decimal is not equal to 1",
+      "testing": "=",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testLargeExponentDecEquivalent",
+      "expression": "Parameters.parameter[2].value ~ 1",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a huge decimal is not equivalent to 1",
+      "testing": "~",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testLargeExponentDecGreater",
+      "expression": "Parameters.parameter[2].value > 1",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a huge decimal is greater than 1",
+      "testing": ">",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSmallExponentDecEquivalent",
+      "expression": "Parameters.parameter[3].value ~ 0",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a tiny decimal rounds to zero at the precision of 0",
+      "testing": "~",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSmallExponentDecPlus",
+      "expression": "Parameters.parameter[3].value + 1",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "arithmetic on a tiny decimal gives empty",
+      "testing": "+"
+    },
+    {
+      "name": "testLargeExponentDateAdd",
+      "expression": "@2020-01-01 + Parameters.parameter[4].value",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "adding a huge duration to a date gives empty",
+      "testing": "+"
+    },
+    {
+      "name": "testHugeRoundPrecision",
+      "expression": "1.5.round(2000000000)",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a precision that would make a huge decimal gives empty",
+      "testing": "round"
+    },
+    {
+      "name": "testNegativeRoundPrecision",
+      "expression": "1.5.round(-1)",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a negative precision gives empty",
+      "testing": "round"
+    },
+    {
+      "name": "testHugeQtyLowBoundaryPrecision",
+      "expression": "1.5 'kg'.lowBoundary(999999999)",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a precision that would make a huge quantity gives empty",
+      "testing": "lowBoundary"
+    },
+    {
+      "name": "testNegativeQtyHighBoundaryPrecision",
+      "expression": "1.5 'kg'.highBoundary(-1)",
+      "input": null,
+      "inputfile": "parameters-example-large-exponents.json",
+      "expected": [],
+      "tags": [
+        "official-r6",
+        "testLargeExponents"
+      ],
+      "description": "a negative precision gives empty",
+      "testing": "highBoundary"
+    }
+  ]
+}

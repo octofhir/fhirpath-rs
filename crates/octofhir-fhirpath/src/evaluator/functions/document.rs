@@ -25,6 +25,8 @@ pub const DOCUMENT_FUNCTIONS: &[&str] = &[
     "resources",
     "resourcesIn",
     "sameSubject",
+    "isKnown",
+    "hasData",
     "hasCoding",
 ];
 
@@ -45,6 +47,7 @@ impl DocumentFunction {
                     "resources" => (2, 3, vec!["system", "code", "type"], "Resource"),
                     "resourcesIn" => (1, 2, vec!["valueSet", "type"], "Resource"),
                     "sameSubject" => (0, 1, vec!["other"], "Boolean"),
+                    "isKnown" | "hasData" => (0, 0, vec![], "Boolean"),
                     _ => (2, 3, vec!["system", "code", "version"], "Boolean"),
                 };
                 Arc::new(Self {
@@ -96,6 +99,7 @@ pub fn valid_arity(name: &str, count: usize) -> bool {
         "resources" | "hasCoding" => matches!(count, 2 | 3),
         "resourcesIn" => matches!(count, 1 | 2),
         "sameSubject" => count <= 1,
+        "isKnown" | "hasData" => count == 0,
         _ => false,
     }
 }
@@ -279,28 +283,41 @@ impl Document {
         }
     }
 
+    fn compositions(&self) -> impl Iterator<Item = (FhirNode, Option<String>)> {
+        let standalone = self
+            .root
+            .iter()
+            .filter(|r| string(r, "resourceType") == Some("Composition"))
+            .map(|comp| (comp.clone(), None));
+        let bundled = self
+            .bundle
+            .iter()
+            .flat_map(|b| nodes(b, "entry"))
+            .filter_map(|entry| {
+                let comp = entry.get("resource")?;
+                (string(comp, "resourceType") == Some("Composition"))
+                    .then(|| (comp.clone(), string(&entry, "fullUrl").map(str::to_string)))
+            });
+        standalone.chain(bundled)
+    }
+
     fn owner(&self, section: &FhirNode) -> Option<(FhirNode, Option<String>)> {
-        if let Some(bundle) = &self.bundle {
-            for entry in nodes(bundle, "entry") {
-                if let Some(comp) = entry.get("resource")
-                    && string(comp, "resourceType") == Some("Composition")
-                    && sections(comp)
-                        .iter()
-                        .any(|s| s.identity() == section.identity())
-                {
-                    return Some((comp.clone(), string(&entry, "fullUrl").map(str::to_string)));
-                }
-            }
-        }
-        self.root
-            .as_ref()
-            .filter(|root| string(root, "resourceType") == Some("Composition"))
-            .filter(|comp| {
-                sections(comp)
-                    .iter()
-                    .any(|s| s.identity() == section.identity())
-            })
-            .map(|comp| (comp.clone(), None))
+        let id = section.identity()?;
+        self.compositions()
+            .find(|(comp, _)| sections(comp).iter().any(|s| s.identity() == Some(id)))
+    }
+
+    fn all_sections(&self, input: &Collection, predicate: fn(&FhirNode) -> bool) -> bool {
+        // Only actual sections qualify. Index once for multi-section collections.
+        let ids: HashSet<_> = self
+            .compositions()
+            .flat_map(|(comp, _)| sections(&comp))
+            .filter_map(|s| s.identity())
+            .collect();
+        input.iter().all(|value| {
+            resource(value)
+                .is_some_and(|s| s.identity().is_some_and(|id| ids.contains(&id)) && predicate(s))
+        })
     }
 
     async fn entries(&self, section: &FhirNode, context: &EvaluationContext) -> Vec<FhirNode> {
@@ -362,6 +379,22 @@ impl Document {
     }
 }
 
+fn is_known(section: &FhirNode) -> bool {
+    match section.get("emptyReason") {
+        None | Some(FhirNode::Null) => true,
+        Some(reason) => has_code(
+            reason,
+            Some("http://terminology.hl7.org/CodeSystem/list-empty-reason"),
+            Some("nilknown"),
+        ),
+    }
+}
+
+fn has_data(section: &FhirNode) -> bool {
+    !matches!(section.get("emptyReason"), None | Some(FhirNode::Null))
+        || !nodes(section, "entry").is_empty()
+}
+
 fn subject(node: &FhirNode) -> Option<FhirNode> {
     let mut values = nodes(node, "subject");
     if values.is_empty() {
@@ -378,16 +411,31 @@ fn same_subject(input: &Collection, other: Option<&Collection>, doc: &Document) 
     if input.len() != 1 {
         return None;
     }
+    let focus = resource(input.first()?)?;
+    let owner = if focus.get("resourceType").is_none() {
+        doc.owner(focus).map(|(comp, _)| comp)
+    } else {
+        None
+    };
+    let a = if owner.is_some() {
+        match focus.get("focus") {
+            // A section without an explicit focus inherits the document subject.
+            None | Some(FhirNode::Null) => return Some(true),
+            Some(reference) => reference.clone(),
+        }
+    } else {
+        subject(focus)?
+    };
     let other = match other {
         Some(values) if values.len() == 1 => resource(values.first()?)?.clone(),
         Some(_) => return None,
+        None if owner.is_some() => owner?,
         None => composition(
             doc.bundle
                 .as_ref()
                 .filter(|b| string(b, "type") == Some("document"))?,
         )?,
     };
-    let a = subject(resource(input.first()?)?)?;
     let b = subject(&other)?;
     if let (Some(a), Some(b)) = (
         string(&a, "reference").filter(|s| !s.is_empty()),
@@ -448,6 +496,20 @@ impl ProviderPureFunctionEvaluator for DocumentFunction {
         let name = self.metadata.name.as_str();
         if !valid_arity(name, args.len()) {
             return Err(invalid(format!("Invalid argument count for {name}()")));
+        }
+        if matches!(name, "isKnown" | "hasData") {
+            if input.is_empty() {
+                return Ok(EvaluationResult::new(Collection::empty()));
+            }
+            let predicate = if name == "isKnown" {
+                is_known
+            } else {
+                has_data
+            };
+            let result = Document::new(context, false).all_sections(&input, predicate);
+            return Ok(EvaluationResult::new(Collection::single(
+                FhirPathValue::boolean(result),
+            )));
         }
         if name == "sameSubject" {
             return Ok(EvaluationResult::new(

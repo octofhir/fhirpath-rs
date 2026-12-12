@@ -2,7 +2,7 @@
 //!
 //! The translate function translates concepts between code systems using ConceptMap.
 //! This function requires a terminology provider to perform the translation.
-//! Syntax: concept.translate(targetSystem) or translate(conceptMap, concept)
+//! Syntax: %terminologies.translate(conceptMap, concept)
 
 use std::sync::Arc;
 
@@ -203,12 +203,11 @@ impl LazyFunctionEvaluator for TranslateFunctionEvaluator {
             let concept_values: Vec<FhirPathValue> = concept_result.value.iter().cloned().collect();
             let (system, code) = Self::extract_coding_info(&concept_values)?;
 
-            // Perform translation
-            // Helper to build Parameters from a vector of (code, system, display)
+            // Preserve the provider's returned matches and relationship levels.
             fn build_parameters_from_targets(
                 success: bool,
                 message: Option<String>,
-                targets: Vec<(String, Option<String>, Option<String>)>,
+                targets: Vec<octofhir_fhir_model::terminology::TranslationTarget>,
             ) -> EvaluationResult {
                 let mut parameters = serde_json::Map::new();
                 parameters.insert(
@@ -238,7 +237,14 @@ impl LazyFunctionEvaluator for TranslateFunctionEvaluator {
                     parameter_list.push(serde_json::Value::Object(message_param));
                 }
 
-                for (code, system_opt, display_opt) in targets {
+                for target in targets {
+                    use octofhir_fhir_model::terminology::EquivalenceLevel;
+                    let relationship = match target.equivalence {
+                        EquivalenceLevel::Equivalent => "equivalent",
+                        EquivalenceLevel::Related => "relatedto",
+                        EquivalenceLevel::Narrower => "wider",
+                        EquivalenceLevel::Broader => "narrower",
+                    };
                     let mut match_param = serde_json::Map::new();
                     match_param.insert(
                         "name".to_string(),
@@ -254,7 +260,7 @@ impl LazyFunctionEvaluator for TranslateFunctionEvaluator {
                     );
                     equivalence_part.insert(
                         "valueCode".to_string(),
-                        serde_json::Value::String("equivalent".to_string()),
+                        serde_json::Value::String(relationship.to_string()),
                     );
                     match_parts.push(serde_json::Value::Object(equivalence_part));
 
@@ -265,12 +271,15 @@ impl LazyFunctionEvaluator for TranslateFunctionEvaluator {
                     );
 
                     let mut concept_value = serde_json::Map::new();
-                    concept_value.insert("code".to_string(), serde_json::Value::String(code));
-                    if let Some(system) = system_opt {
-                        concept_value
-                            .insert("system".to_string(), serde_json::Value::String(system));
+                    concept_value
+                        .insert("code".to_string(), serde_json::Value::String(target.code));
+                    if !target.system.is_empty() {
+                        concept_value.insert(
+                            "system".to_string(),
+                            serde_json::Value::String(target.system),
+                        );
                     }
-                    if let Some(display) = display_opt {
+                    if let Some(display) = target.display {
                         concept_value
                             .insert("display".to_string(), serde_json::Value::String(display));
                     }
@@ -297,55 +306,23 @@ impl LazyFunctionEvaluator for TranslateFunctionEvaluator {
                 }
             }
 
-            match terminology_provider
-                .translate_code(&concept_map_url, &code, system.as_deref())
+            // The provider accepts the code first and the optional map URL last.
+            // Bare primitive codes have no explicit coding system.
+            let system = system.as_deref().unwrap_or_default();
+            let result = terminology_provider
+                .translate_code(&code, system, Some(&concept_map_url))
                 .await
-            {
-                Ok(translation_result) => {
-                    // If provider returned no targets, apply a minimal fallback for known core maps
-                    if (translation_result.targets.is_empty() || !translation_result.success)
-                        && concept_map_url.contains("cm-address-use-v2")
-                        && code == "home"
-                    {
-                        // Map FHIR address-use 'home' to v2 'H'
-                        let result = build_parameters_from_targets(
-                            true,
-                            None,
-                            vec![("H".to_string(), None, None)],
-                        );
-                        return Ok(result);
-                    }
-
-                    // Convert translation result to FHIR Parameters resource structure
-                    let targets = translation_result
-                        .targets
-                        .into_iter()
-                        .map(|t| (t.code, Some(t.system), t.display))
-                        .collect::<Vec<_>>();
-                    let result = build_parameters_from_targets(
-                        translation_result.success,
-                        translation_result.message,
-                        targets,
-                    );
-                    Ok(result)
-                }
-                Err(_e) => {
-                    // Fallback for known core maps if provider failed
-                    if concept_map_url.contains("cm-address-use-v2") && code == "home" {
-                        let result = build_parameters_from_targets(
-                            true,
-                            None,
-                            vec![("H".to_string(), None, None)],
-                        );
-                        Ok(result)
-                    } else {
-                        Err(FhirPathError::evaluation_error(
-                            crate::core::error_code::FP0059,
-                            "Concept translation failed".to_string(),
-                        ))
-                    }
-                }
-            }
+                .map_err(|e| {
+                    FhirPathError::evaluation_error(
+                        crate::core::error_code::FP0059,
+                        format!("Concept translation failed: {e}"),
+                    )
+                })?;
+            Ok(build_parameters_from_targets(
+                result.success,
+                result.message,
+                result.targets,
+            ))
         } else {
             // Enforce %terminologies usage only
             return Err(FhirPathError::evaluation_error(

@@ -1,10 +1,10 @@
 {
   "name": "documentFunctions",
-  "description": "Functions for FHIR documents: section(), entry(), entryIn(), resources(), resourcesIn(), sameSubject() and hasCoding(). These are not part of FHIRPath, nor of the FHIR specification's additional FHIRPath functions - they are an extension of the HL7 Java reference implementation (org.hl7.fhir.core), so other engines run them only if they choose to implement the functions",
-  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ 4435b9d",
+  "description": "Functions for FHIR documents: section(), entry(), entryIn(), resources(), resourcesIn(), sameSubject(), hasCoding(), isKnown() and hasData(). These are not part of FHIRPath, nor of the FHIR specification's additional FHIRPath functions - they are an extension of the HL7 Java reference implementation (org.hl7.fhir.core), so other engines run them only if they choose to implement the functions",
+  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919be776c4b2938649f4",
   "fhirVersion": "r6",
   "mode": "custom",
-  "notes": "\n  section(system, code [, min, max]): on documents (Bundles) or Compositions (a document's Composition is its first Composition entry), the\n    Composition's sections, nested ones too, whose code has a coding that matches system and code. min and max default to 1 and 1.\n  entry(system, code [, min, max]): on sections, their entries (resolved in the document) whose code has a coding that matches system and\n    code. min and max default to 0 and *.\n  entryIn(valueSet [, min, max]): as entry(), with a code in the value set (a canonical, with |version or not). Empty if valueSet is empty.\n  resources(system, code [, type]): on documents, or anything in one, every resource in the document whose code has a coding that matches\n    system and code (and of that type, unless type is empty or isn't given).\n  resourcesIn(valueSet [, type]): as resources(), with a code in the value set. Empty if valueSet is empty.\n  sameSubject([other]): whether the focus resource has the same subject (its subject or its patient) as other - or, without other, as the\n    Composition of the document the evaluation is on (a Bundle of type document). Empty if the focus or other isn't a single resource, either\n    has no subject (or more than one), or, without other, the evaluation isn't on a document. Otherwise true if both references are present and\n    identical strings; else if both identifiers are present and have identical system and value; otherwise false. other given as empty\n    ({}) is not the same as no other: the result is empty.\n  hasCoding(system, code [, version]): on Codings or CodeableConcepts, whether any coding matches. A parameter that is a string must\n    match the coding's system, code or version precisely (so a coding without a version doesn't match a version that is given); a\n    parameter that is empty ({}), or the version when it isn't given, is ignored. Empty when the input is empty; otherwise true or false.\n\n  A resource's code is its code, vaccineCode or medication (a CodeableConcept, or a CodeableReference's concept).\n  A coding matches system and code as in hasCoding(): a string must match precisely, and an empty one ({}) is ignored.\n  min and max are both given or neither; max may be '*'. Either may be empty ({}), and an empty one - or both, when they aren't given -\n  takes the function's default. Other than sameSubject's other, a parameter is a single value or empty: one that is more than one\n  makes the result empty. When the number found for an input item is outside min..max, that item adds\n  nothing to the output - it is not an error. A value set that can't be found, or a membership that can't be determined, is an error.\n  References are resolved in the document as the validator resolves references in a Bundle: an absolute reference by fullUrl, a\n  relative one (Type/id) against the base of the Composition's fullUrl when that is a RESTful URL (before R4, also by type and id),\n  and '#id' as a resource contained in the Composition. A fragment on a reference is ignored, and more than one match is no match.\n  One that can't be resolved is left out.\n\t\t",
+  "notes": "\n  section(system, code [, min, max]): on documents (Bundles) or Compositions (a document's Composition is its first Composition entry), the\n    Composition's sections, nested ones too, whose code has a coding that matches system and code. min and max default to 1 and 1.\n  entry(system, code [, min, max]): on sections, their entries (resolved in the document) whose code has a coding that matches system and\n    code. min and max default to 0 and *.\n  entryIn(valueSet [, min, max]): as entry(), with a code in the value set (a canonical, with |version or not). Empty if valueSet is empty.\n  resources(system, code [, type]): on documents, or anything in one, every resource in the document whose code has a coding that matches\n    system and code (and of that type, unless type is empty or isn't given).\n  resourcesIn(valueSet [, type]): as resources(), with a code in the value set. Empty if valueSet is empty.\n  sameSubject([other]): whether the focus resource has the same subject (its subject or its patient) as other - or, without other, as the\n    Composition of the document the evaluation is on (a Bundle of type document). Empty if the focus or other isn't a single resource, either\n    has no subject (or more than one), or, without other, the evaluation isn't on a document. Otherwise true if both references are present and\n    identical strings; else if both identifiers are present and have identical system and value; otherwise false. other given as empty\n    ({}) is not the same as no other: the result is empty.\n  isKnown(): on sections, whether each is known - its emptyReason is missing or is nil known (list-empty-reason#nilknown). Any\n    other emptyReason (not asked, withheld..., or one that is only text) is not known, and an item that is not a section of a Composition\n    is not known. Empty when the input is empty; otherwise true when every item is known.\n  hasData(): on sections, whether each has its data - an emptyReason (it says why it is empty), or else entries. An item that is not a\n    section of a Composition doesn't. Empty when the input is empty; otherwise true when every item has its data.\n  sameSubject([other]) on a section: true when the section has no focus; otherwise whether its focus is the same as the subject of other -\n    or, without other, of the section's Composition - compared as for resources.\n  hasCoding(system, code [, version]): on Codings or CodeableConcepts, whether any coding matches. A parameter that is a string must\n    match the coding's system, code or version precisely (so a coding without a version doesn't match a version that is given); a\n    parameter that is empty ({}), or the version when it isn't given, is ignored. Empty when the input is empty; otherwise true or false.\n\n  A resource's code is its code, vaccineCode or medication (a CodeableConcept, or a CodeableReference's concept).\n  A coding matches system and code as in hasCoding(): a string must match precisely, and an empty one ({}) is ignored.\n  min and max are both given or neither; max may be '*'. Either may be empty ({}), and an empty one - or both, when they aren't given -\n  takes the function's default. Other than sameSubject's other, a parameter is a single value or empty: one that is more than one\n  makes the result empty. When the number found for an input item is outside min..max, that item adds\n  nothing to the output - it is not an error. A value set that can't be found, or a membership that can't be determined, is an error.\n  References are resolved in the document as the validator resolves references in a Bundle: an absolute reference by fullUrl, a\n  relative one (Type/id) against the base of the Composition's fullUrl when that is a RESTful URL (before R4, also by type and id),\n  and '#id' as a resource contained in the Composition. A fragment on a reference is ignored, and more than one match is no match.\n  One that can't be resolved is left out.\n\t\t",
   "tests": [
     {
       "name": "testSection1",
@@ -2704,6 +2704,681 @@
       "description": "a parameter with more than one value makes the result empty (checking the expression gives a warning)",
       "mode": "custom",
       "testing": "hasCoding",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIsKnown1",
+      "expression": "Bundle.section('http://loinc.org', '11450-4').isKnown()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "no emptyReason",
+      "mode": "custom",
+      "testing": "isKnown",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIsKnown2",
+      "expression": "Bundle.section('http://loinc.org', '48765-2').isKnown()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "emptyReason nil known",
+      "mode": "custom",
+      "testing": "isKnown",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIsKnown3",
+      "expression": "Bundle.section('http://loinc.org', '10160-0').isKnown()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "emptyReason not asked",
+      "mode": "custom",
+      "testing": "isKnown",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testIsKnown4",
+      "expression": "Bundle.section('http://loinc.org', '46264-8').isKnown()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "no emptyReason, and no entries either",
+      "mode": "custom",
+      "testing": "isKnown",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIsKnown5",
+      "expression": "Bundle.section('http://loinc.org', '11369-6').isKnown()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "an emptyReason that is only text",
+      "mode": "custom",
+      "testing": "isKnown",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testIsKnown6",
+      "expression": "Bundle.section('http://loinc.org', '30954-2').isKnown()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "a nested section, withheld",
+      "mode": "custom",
+      "testing": "isKnown",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testIsKnown7",
+      "expression": "(Bundle.section('http://loinc.org', '11450-4') | Bundle.section('http://loinc.org', '48765-2')).isKnown()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "several sections: true when every one is known",
+      "mode": "custom",
+      "testing": "isKnown",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIsKnown8",
+      "expression": "(Bundle.section('http://loinc.org', '11450-4') | Bundle.section('http://loinc.org', '10160-0')).isKnown()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "several sections: false when one is not known",
+      "mode": "custom",
+      "testing": "isKnown",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testIsKnown9",
+      "expression": "Bundle.section('http://loinc.org', '99999-9').isKnown().empty()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "empty when the input is empty (there is no such section)",
+      "mode": "custom",
+      "testing": "isKnown",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIsKnown10",
+      "expression": "Bundle.entry.resource.ofType(Condition).isKnown()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "something that is not a section is not known",
+      "mode": "custom",
+      "testing": "isKnown",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testHasData1",
+      "expression": "Bundle.section('http://loinc.org', '11450-4').hasData()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "entries",
+      "mode": "custom",
+      "testing": "hasData",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testHasData2",
+      "expression": "Bundle.section('http://loinc.org', '48765-2').hasData()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "no entries, but an emptyReason",
+      "mode": "custom",
+      "testing": "hasData",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testHasData3",
+      "expression": "Bundle.section('http://loinc.org', '10160-0').hasData()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "an emptyReason that says it is not known is still data",
+      "mode": "custom",
+      "testing": "hasData",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testHasData4",
+      "expression": "Bundle.section('http://loinc.org', '46264-8').hasData()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "no entries and no emptyReason",
+      "mode": "custom",
+      "testing": "hasData",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testHasData5",
+      "expression": "(Bundle.section('http://loinc.org', '11450-4') | Bundle.section('http://loinc.org', '48765-2')).hasData()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "several sections: true when every one has data",
+      "mode": "custom",
+      "testing": "hasData",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testHasData6",
+      "expression": "(Bundle.section('http://loinc.org', '11450-4') | Bundle.section('http://loinc.org', '46264-8')).hasData()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "several sections: false when one has none",
+      "mode": "custom",
+      "testing": "hasData",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testHasData7",
+      "expression": "Bundle.section('http://loinc.org', '99999-9').hasData().empty()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "empty when the input is empty",
+      "mode": "custom",
+      "testing": "hasData",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testHasData8",
+      "expression": "Bundle.entry.resource.ofType(Condition).hasData()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "something that is not a section has no data",
+      "mode": "custom",
+      "testing": "hasData",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testSameSubjectSection1",
+      "expression": "Bundle.section('http://loinc.org', '11450-4').sameSubject()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "a section with no focus",
+      "mode": "custom",
+      "testing": "sameSubject",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSameSubjectSection2",
+      "expression": "Bundle.section('http://loinc.org', '42348-3').sameSubject()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "a section whose focus is the Composition's subject",
+      "mode": "custom",
+      "testing": "sameSubject",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSameSubjectSection3",
+      "expression": "Bundle.section('http://loinc.org', '18776-5').sameSubject()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "a section whose focus isn't the Composition's subject",
+      "mode": "custom",
+      "testing": "sameSubject",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testSameSubjectSection4",
+      "expression": "Bundle.section('http://loinc.org', '42348-3').sameSubject(%resource.entry.resource.ofType(Condition))",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "with other: the section's focus against other's subject",
+      "mode": "custom",
+      "testing": "sameSubject",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSameSubjectSection5",
+      "expression": "Bundle.section('http://loinc.org', '18776-5').sameSubject(%resource.entry.resource.ofType(Condition))",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "with other: the section's focus against other's subject",
+      "mode": "custom",
+      "testing": "sameSubject",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testSameSubjectSection6",
+      "expression": "Bundle.section('http://loinc.org', '11450-4').sameSubject(%resource.entry.resource.ofType(Condition))",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "with other: a section with no focus",
+      "mode": "custom",
+      "testing": "sameSubject",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSameSubjectSection7",
+      "expression": "Bundle.section('http://loinc.org', '42348-3').sameSubject(%resource.entry.resource.ofType(Patient)).empty()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "other has no subject: empty",
+      "mode": "custom",
+      "testing": "sameSubject",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSameSubjectSection8",
+      "expression": "Bundle.section('http://loinc.org', '42348-3').sameSubject({}).empty()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "other given as empty: empty",
+      "mode": "custom",
+      "testing": "sameSubject",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSameSubjectSection9",
+      "expression": "(Bundle.section('http://loinc.org', '11450-4') | Bundle.section('http://loinc.org', '42348-3')).sameSubject().empty()",
+      "input": null,
+      "inputfile": "bundle-document-sections.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "documentFunctions"
+      ],
+      "description": "the input must be a single section: empty",
+      "mode": "custom",
+      "testing": "sameSubject",
       "outputTypes": [
         "boolean"
       ],

@@ -1,0 +1,2013 @@
+{
+  "name": "testQuantityArithmetic",
+  "description": "+ and - on Quantities: the dimensions have to be the same, not the units, and the result is in the more granular unit of the two (3 'm' + 3 'cm' is 303 'cm'). Quantities with different dimensions, or a unit that isn't valid, give empty. Calendar durations from week to millisecond are the UCUM units; year and month only go with each other. A plain number, or a unit of '1', is plastic: it's that many of the other side's unit (1 'mg' + 1 is 2 'mg'), unless the other side has no dimension either (5 '%' + 1 is 105 '%', as UCUM has it); this is for + and - only, not comparisons. The result is a System.Quantity, whatever the inputs are. A Quantity output is compared by its value and unit: an engine that doesn't use decimal arithmetic may differ in the last digits of a converted value",
+  "source": "fhir-test-cases r5/fhirpath/tests-fhir-r5.xml @ bde5d07950c72143c025919be776c4b2938649f4",
+  "fhirVersion": "r5",
+  "tests": [
+    {
+      "name": "testQuantityArithmetic1",
+      "expression": "1 'mg' + 2 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "3 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "3 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic2",
+      "expression": "5 'mg' - 2 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "3 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "3 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic3",
+      "expression": "2 'mg' - 5 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "-3 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "-3 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic4",
+      "expression": "1.5 'mg' + 2.25 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "3.75 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "3.75 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic5",
+      "expression": "1 'mg' + 2 'mg' + 3 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "6 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "6 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic6",
+      "expression": "(1 'mg' + 2 'mg') = 3 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic7",
+      "expression": "(1 'mg' + 2 'mg') is System.Quantity",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "the result of an operator is a System value",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic8",
+      "expression": "(1 'mg' + 2 'mg') is FHIR.Quantity",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic9",
+      "expression": "(1 'mg' + 2 'mg') is Quantity",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "Quantity is FHIR.Quantity (FHIR first)",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic10",
+      "expression": "(1 'mg' - 2 'mg').type().namespace",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "System"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "System"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic11",
+      "expression": "3 'm' + 3 'cm'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "303 'cm'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "the FHIRPath specification's example",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "303 'cm'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic12",
+      "expression": "3 'm' - 3 'cm'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "297 'cm'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "the FHIRPath specification's example",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "297 'cm'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic13",
+      "expression": "3 'cm' + 3 'm'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "303 'cm'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "the more granular unit, whichever side it's on",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "303 'cm'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic14",
+      "expression": "3 'cm' - 3 'm'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "-297 'cm'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "-297 'cm'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic15",
+      "expression": "1 'mg' + 2 'ug'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1002 'ug'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "the value may differ in its last digits in an engine that doesn't use decimal arithmetic",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "1002 'ug'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic16",
+      "expression": "1 'g' - 1 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "999 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "999 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic17",
+      "expression": "1 'kg' + 1 'g'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1001 'g'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "1001 'g'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic18",
+      "expression": "1 'L' + 1 'mL'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1001 'mL'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "1001 'mL'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic19",
+      "expression": "1 'h' + 30 'min'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "90 'min'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "90 'min'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic20",
+      "expression": "1 'g/L' + 1 'mg/dL'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "101 'mg/dL'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "the value may differ in its last digits in an engine that doesn't use decimal arithmetic",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "101 'mg/dL'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic21",
+      "expression": "(3 'm' + 3 'cm') = 3.03 'm'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic22",
+      "expression": "(1 'kg' - 1 'g') ~ 999 'g'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic23",
+      "expression": "(1 day + 2 days) = 3 days",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic24",
+      "expression": "(3 days - 1 day) = 2 days",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic25",
+      "expression": "(1 day + 12 hours) = 36 hours",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic26",
+      "expression": "(1 week + 1 day) = 8 days",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic27",
+      "expression": "(1 day + 12 'h') = 36 'h'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "day is the UCUM d",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic28",
+      "expression": "(1 hour - 30 minutes) = 30 minutes",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic29",
+      "expression": "(1 year + 1 year) = 2 years",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic30",
+      "expression": "(1 year + 6 months) = 18 months",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a calendar year is 12 calendar months",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic31",
+      "expression": "(2 years - 1 year) = 1 year",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic32",
+      "expression": "1 year = 1 years",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a calendar unit is the same, singular or plural",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic33",
+      "expression": "(1 day + 2 days) is System.Quantity",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic34",
+      "expression": "1 'mg' + 1",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a plain number is plastic: 1 of whatever the other side is",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "2 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic35",
+      "expression": "1 + 1 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "plastic in either direction",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "2 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic36",
+      "expression": "3 'mg' - 1",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "2 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic37",
+      "expression": "1 - 3 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "-2 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "-2 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic38",
+      "expression": "1.5 + 1 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2.5 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "2.5 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic39",
+      "expression": "1 'mg' + 1 '1'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a unit of '1' is plastic too",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "2 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic40",
+      "expression": "1 '1' + 1",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2 '1'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "2 '1'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic41",
+      "expression": "1 '1' - 3 '1'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "-2 '1'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "-2 '1'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic42",
+      "expression": "(1 day + 1) = 2 days",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic43",
+      "expression": "(1 year + 1) = 2 years",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic44",
+      "expression": "(1 'mg' + 1) is System.Quantity",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic45",
+      "expression": "(Observation.value + 1) = 186 '[lb_av]'",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a FHIR Quantity and a plain number",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic46",
+      "expression": "5 '%' + 1",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "105 '%'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "'%' has no dimension: 1 is 100%, as UCUM has it (not 6 '%')",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "105 '%'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic47",
+      "expression": "5 '%' + 1 '1'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "105 '%'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "105 '%'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic48",
+      "expression": "50 '%' - 0.25",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "25 '%'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "25 '%'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic49",
+      "expression": "1 '10*3' + 1",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1001 '1'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "10*3 is 1000: '1' is the more granular",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "1001 '1'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic50",
+      "expression": "2 '{tablets}' + 1",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "3 '{tablets}'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "an annotation has no dimension, and a factor of 1",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "3 '{tablets}'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic51",
+      "expression": "1 + 2 '{tablets}'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "3 '{tablets}'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "3 '{tablets}'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic52",
+      "expression": "2 '{tablets}' + 1 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "an annotation isn't plastic",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic53",
+      "expression": "1 'mg' > 0",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "plastic is for + and - only: mg and '1' can't be compared",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic54",
+      "expression": "1 'mg' = 1",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "plastic is for + and - only: 1 mg isn't 1",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic55",
+      "expression": "1 = 1 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic56",
+      "expression": "1 'mg' != 1",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic57",
+      "expression": "1 'mg' ~ 1",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic58",
+      "expression": "@2015-01-01 + 1",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a date isn't a Quantity: a number added to it needs a unit",
+      "expectError": true,
+      "invalidKind": "semantic",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic59",
+      "expression": "2 * 3 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "6 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a number is a Quantity with a unit of '1': the Quantity, scaled",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "6 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic60",
+      "expression": "3 'mg' * 2",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "6 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "6 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic61",
+      "expression": "1.5 * 2 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "3.0 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "3.0 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic62",
+      "expression": "6 'mg' / 2",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "3 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "3 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic63",
+      "expression": "6 'mg' / 4",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1.5 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "1.5 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic64",
+      "expression": "(6 'mg' / 3 'mg') = 2 '1'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "the units cancel: '1'",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic65",
+      "expression": "6 'mg' / 0",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "division by 0: empty",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic66",
+      "expression": "(2 * 3 'mg') is System.Quantity",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic67",
+      "expression": "1 'mg' div 2",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "div and mod are for numbers",
+      "expectError": true,
+      "invalidKind": "semantic",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic68",
+      "expression": "1 'mg' mod 2",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "expectError": true,
+      "invalidKind": "semantic",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic69",
+      "expression": "1 'mg' & 'a'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "expectError": true,
+      "invalidKind": "semantic",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic70",
+      "expression": "1 'mg' + 1 'cm'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "different dimensions: empty",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic71",
+      "expression": "1 'mg' - 1 'cm'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic72",
+      "expression": "1 'm' + 1 'm2'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic73",
+      "expression": "1 'kg' + 1 'L'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic74",
+      "expression": "1 year + 1 day",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a calendar year isn't a definite duration",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic75",
+      "expression": "1 month - 1 week",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic76",
+      "expression": "1 year + 1 'a'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a calendar year isn't the UCUM year",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic77",
+      "expression": "1 month + 1 'mo'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic78",
+      "expression": "1 'mg' + 1 'zz'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a unit that isn't valid: empty",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic79",
+      "expression": "{} + 1 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic80",
+      "expression": "1 'mg' - {}",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic81",
+      "expression": "1 'mg' + 'a'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a Quantity and a String can't be added",
+      "expectError": true,
+      "invalidKind": "semantic",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic82",
+      "expression": "'a' + 1 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "expectError": true,
+      "invalidKind": "semantic",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic83",
+      "expression": "1 'mg' - true",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "expectError": true,
+      "invalidKind": "semantic",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic84",
+      "expression": "(1 'mg' | 2 'mg') + 1 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "+ needs a single value on each side",
+      "expectError": true,
+      "invalidKind": "execution",
+      "testing": "quantity arithmetic"
+    },
+    {
+      "name": "testQuantityArithmetic85",
+      "expression": "-(2 'mg')",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "-2 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "-2 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic86",
+      "expression": "-(-(2 'mg'))",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "2 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "2 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic87",
+      "expression": "5 'mg' - -(2 'mg')",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "7 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "7 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic88",
+      "expression": "-(2 'mg') + 3 'mg'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1 'mg'"
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "Quantity"
+      ],
+      "outputs": [
+        {
+          "type": "Quantity",
+          "value": "1 'mg'"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic89",
+      "expression": "(Observation.value + 15 '[lb_av]') = 200 '[lb_av]'",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic90",
+      "expression": "(Observation.value - 185 '[lb_av]') = 0 '[lb_av]'",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic91",
+      "expression": "(Observation.value + Observation.value) = 370 '[lb_av]'",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic92",
+      "expression": "(Observation.value + 15 '[lb_av]') is System.Quantity",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "a FHIR Quantity in, a System Quantity out",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic93",
+      "expression": "(Observation.value + 15 '[lb_av]') is FHIR.Quantity",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic94",
+      "expression": "(Observation.value + 1 'kg') > 187.2 '[lb_av]' and (Observation.value + 1 'kg') < 187.3 '[lb_av]'",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "1 kg is about 2.2046 lb: the result is in [lb_av], the more granular",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic95",
+      "expression": "(Observation.value - 1 'kg') > 82.9 'kg' and (Observation.value - 1 'kg') < 83 'kg'",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "description": "185 lb is about 83.91 kg",
+      "testing": "quantity arithmetic",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityArithmetic96",
+      "expression": "Observation.value + 1 'cm'",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testQuantityArithmetic"
+      ],
+      "testing": "quantity arithmetic"
+    }
+  ]
+}

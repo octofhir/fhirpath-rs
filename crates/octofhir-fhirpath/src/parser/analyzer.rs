@@ -1149,7 +1149,9 @@ impl SemanticAnalyzer {
                 None => None,
             },
             "children" | "descendants" => Some(TypeInfo::system_type("Any".into(), false)),
-            "hasCoding" | "sameSubject" => Some(TypeInfo::system_type("Boolean".into(), true)),
+            "hasCoding" | "sameSubject" | "isKnown" | "hasData" => {
+                Some(TypeInfo::system_type("Boolean".into(), true))
+            }
             _ => object_type,
         };
         self.is_chain_head = prev_chain_head;

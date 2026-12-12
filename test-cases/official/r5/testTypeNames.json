@@ -1,0 +1,1939 @@
+{
+  "name": "testTypeNames",
+  "description": "type names in is, as and ofType (operators and functions): a qualified name names its model; an unqualified name is a FHIR type if there is one, else a System type; type names are case sensitive. A FHIR primitive is of a FHIR type (FHIR.string), not a System type (System.String), and a System value (a literal) is not of a FHIR type",
+  "source": "fhir-test-cases r5/fhirpath/tests-fhir-r5.xml @ bde5d07950c72143c025919be776c4b2938649f4",
+  "fhirVersion": "r5",
+  "tests": [
+    {
+      "name": "testTypeNames1",
+      "expression": "Patient.name.given.first().is(FHIR.string)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames2",
+      "expression": "Patient.name.given.first().is(string)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames3",
+      "expression": "Patient.name.given.first() is string",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames4",
+      "expression": "Patient.name.given.first() is FHIR.string",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames5",
+      "expression": "Patient.name.given.first().is(System.String)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames6",
+      "expression": "Patient.name.given.first().is(String)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "String is System.String: there's no FHIR type String",
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames7",
+      "expression": "Patient.name.given.first() is String",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames8",
+      "expression": "Patient.name.given.first() is System.String",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames9",
+      "expression": "Patient.name.given.ofType(FHIR.string).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        5
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "5"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames10",
+      "expression": "Patient.name.given.ofType(string).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        5
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "5"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames11",
+      "expression": "Patient.name.given.ofType(System.String).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        0
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames12",
+      "expression": "Patient.name.given.ofType(String).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        0
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames13",
+      "expression": "(Patient.name.given.first() as string)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "Peter"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "Peter"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames14",
+      "expression": "(Patient.name.given.first() as FHIR.string)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "Peter"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "Peter"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames15",
+      "expression": "(Patient.name.given.first() as String).empty()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "as is ofType: String is System.String",
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames16",
+      "expression": "(Patient.name.given.first() as System.String).empty()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames17",
+      "expression": "Patient.name.given.first().as(string)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "Peter"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "Peter"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames18",
+      "expression": "Patient.name.given.first().as(FHIR.string)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "Peter"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "Peter"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames19",
+      "expression": "Patient.name.given.first().as(String).empty()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames20",
+      "expression": "Patient.name.given.first().as(System.String).empty()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames21",
+      "expression": "Patient.active is boolean",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames22",
+      "expression": "Patient.active.is(FHIR.boolean)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames23",
+      "expression": "Patient.active is Boolean",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames24",
+      "expression": "Patient.active.is(System.Boolean)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames25",
+      "expression": "Patient.active.ofType(Boolean).empty()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames26",
+      "expression": "Patient.active.ofType(boolean).exists()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames27",
+      "expression": "Patient.birthDate is date",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames28",
+      "expression": "Patient.birthDate is Date",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames29",
+      "expression": "Patient.birthDate.is(System.Date)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames30",
+      "expression": "Patient.birthDate.ofType(date).exists()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames31",
+      "expression": "Patient.birthDate.ofType(Date).empty()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames32",
+      "expression": "Patient.gender is code",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames33",
+      "expression": "Patient.gender.is(FHIR.code)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames34",
+      "expression": "Patient.gender is String",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames35",
+      "expression": "Patient.name.given.first().is(FHIR.String)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "type names are case sensitive",
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames36",
+      "expression": "Patient.name.given.first() is FHIR.STRING",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "type names are case sensitive",
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames37",
+      "expression": "Patient.name.given.ofType(FHIR.String)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "type names are case sensitive: there's no FHIR type String",
+      "expectError": true,
+      "invalidKind": "execution",
+      "testing": "types"
+    },
+    {
+      "name": "testTypeNames38",
+      "expression": "Patient.name.given.first().as(FHIR.String)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "type names are case sensitive: there's no FHIR type String",
+      "expectError": true,
+      "invalidKind": "execution",
+      "testing": "types"
+    },
+    {
+      "name": "testTypeNames39",
+      "expression": "(Patient.name.given.first() as FHIR.STRING)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "type names are case sensitive",
+      "expectError": true,
+      "invalidKind": "execution",
+      "testing": "types"
+    },
+    {
+      "name": "testTypeNames40",
+      "expression": "Patient.name.given.ofType(System.string)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "type names are case sensitive: there's no System type string",
+      "expectError": true,
+      "invalidKind": "execution",
+      "testing": "types"
+    },
+    {
+      "name": "testTypeNames41",
+      "expression": "'abc' is String",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames42",
+      "expression": "'abc' is System.String",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames43",
+      "expression": "'abc'.is(String)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames44",
+      "expression": "'abc'.is(System.String)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames45",
+      "expression": "'abc' is string",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "a System value isn't of a FHIR type",
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames46",
+      "expression": "'abc'.is(FHIR.string)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "a System value isn't of a FHIR type",
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames47",
+      "expression": "'abc'.ofType(String).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        1
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames48",
+      "expression": "'abc'.ofType(string).empty()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames49",
+      "expression": "('abc' as String) = 'abc'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames50",
+      "expression": "('abc' as string).empty()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames51",
+      "expression": "1 is Integer",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames52",
+      "expression": "1 is integer",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames53",
+      "expression": "1.0 is Decimal",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames54",
+      "expression": "1.0 is decimal",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames55",
+      "expression": "true is Boolean",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames56",
+      "expression": "true is boolean",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames57",
+      "expression": "@2015-02-04 is Date",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames58",
+      "expression": "@2015-02-04 is date",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames59",
+      "expression": "@2015-02-04T14:34:28Z is DateTime",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames60",
+      "expression": "@2015-02-04T14:34:28Z is dateTime",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames61",
+      "expression": "@T14:34:28 is Time",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames62",
+      "expression": "@T14:34:28 is time",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames63",
+      "expression": "(4 'mg') is Quantity",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "Quantity is FHIR.Quantity, and a quantity literal is a System.Quantity",
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames64",
+      "expression": "(4 'mg') is System.Quantity",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames65",
+      "expression": "(4 'mg').is(Quantity)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames66",
+      "expression": "(4 'mg').is(System.Quantity)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames67",
+      "expression": "(4 'mg').ofType(System.Quantity).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        1
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames68",
+      "expression": "(4 'mg').ofType(Quantity).empty()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames69",
+      "expression": "Observation.value is Quantity",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames70",
+      "expression": "Observation.value is FHIR.Quantity",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames71",
+      "expression": "Observation.value is System.Quantity",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames72",
+      "expression": "Observation.value.ofType(Quantity).exists()",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames73",
+      "expression": "(Observation.value as Quantity).unit",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        "lbs"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "lbs"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames74",
+      "expression": "(Observation.value as System.Quantity).empty()",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames75",
+      "expression": "Patient is Patient",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames76",
+      "expression": "Patient is FHIR.Patient",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames77",
+      "expression": "Patient.is(DomainResource)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames78",
+      "expression": "Patient is Resource",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames79",
+      "expression": "Patient is patient",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "description": "type names are case sensitive",
+      "testing": "types",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames80",
+      "expression": "Patient.name.given.first().type().namespace",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "FHIR"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "FHIR"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames81",
+      "expression": "Patient.name.given.first().type().name",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "string"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "string"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames82",
+      "expression": "'abc'.type().namespace",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "System"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "System"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames83",
+      "expression": "'abc'.type().name",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "String"
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "String"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames84",
+      "expression": "(Patient.name.given.first() | 'x').ofType(String).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        1
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "testTypeNames85",
+      "expression": "(Patient.name.given.first() | 'x').ofType(string).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        1
+      ],
+      "tags": [
+        "official-r5",
+        "testTypeNames"
+      ],
+      "testing": "types",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "1"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "id": "example-large-exponents",
+  "parameter": [
+    {
+      "name": "huge-quantity",
+      "valueQuantity": {
+        "code": "kg",
+        "system": "http://unitsofmeasure.org",
+        "unit": "kg",
+        "value": 1e999999999
+      }
+    },
+    {
+      "name": "tiny-quantity",
+      "valueQuantity": {
+        "code": "kg",
+        "system": "http://unitsofmeasure.org",
+        "unit": "kg",
+        "value": 1e-999999999
+      }
+    },
+    {
+      "name": "huge-decimal",
+      "valueDecimal": 1e999999999
+    },
+    {
+      "name": "tiny-decimal",
+      "valueDecimal": 1e-999999999
+    },
+    {
+      "name": "huge-duration",
+      "valueQuantity": {
+        "code": "d",
+        "system": "http://unitsofmeasure.org",
+        "unit": "days",
+        "value": 1e999999999
+      }
+    }
+  ],
+  "resourceType": "Parameters"
+}

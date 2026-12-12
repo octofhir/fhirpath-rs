@@ -310,7 +310,23 @@ fn parse_suites(xml: &str, opts: &Options) -> Result<Vec<JsonTestSuite>, String>
 
     let mut suites = Vec::new();
     let mut test_names = HashSet::new();
-    for group in root.children().filter(Node::is_element) {
+    for node in root.children().filter(Node::is_element) {
+        // HL7 wraps its stress group to keep it out of ordinary in-process runs.
+        // Only unwrap the exact group that both runners explicitly isolate.
+        let group = if tag(node)? == "hacker" {
+            check_attributes(node, &[], "<hacker>")?;
+            let mut children = node.children().filter(Node::is_element);
+            let group = children.next().ok_or("empty <hacker>")?;
+            if children.next().is_some()
+                || tag(group)? != "group"
+                || group.attribute("name") != Some("hacker")
+            {
+                return Err("unexpected group inside <hacker>".into());
+            }
+            group
+        } else {
+            node
+        };
         match tag(group)? {
             "group" => {}
             // Suite-level notes/capabilities have no per-group home and are not used.
@@ -505,6 +521,17 @@ mod tests {
         let b = &suites[0].tests[1];
         assert_eq!(b.expression, "1 < 2");
         assert_eq!(b.mode.as_deref(), Some("tx"));
+    }
+
+    #[test]
+    fn stress_wrapper_only_accepts_the_isolated_group() {
+        let xml = XML
+            .replace("<group ", "<hacker><group ")
+            .replace("</group>", "</group></hacker>");
+        assert!(parse_suites(&xml, &opts()).is_err());
+        let groups = parse_suites(&xml.replace("g1", "hacker"), &opts()).unwrap();
+        assert_eq!(groups[0].name, "hacker");
+        assert_eq!(groups[0].tests.len(), 2);
     }
 
     #[test]

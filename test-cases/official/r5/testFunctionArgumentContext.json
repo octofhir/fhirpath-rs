@@ -1,0 +1,276 @@
+{
+  "name": "testFunctionArgumentContext",
+  "description": "function arguments are evaluated against the context the function is called in ($this), not against the function's input (the focus)",
+  "source": "fhir-test-cases r5/fhirpath/tests-fhir-r5.xml @ bde5d07950c72143c025919be776c4b2938649f4",
+  "fhirVersion": "r5",
+  "tests": [
+    {
+      "name": "testFunctionArgumentContext1",
+      "expression": "Patient.name.exclude(Patient.name[0]).given",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "Jim",
+        "Peter",
+        "James"
+      ],
+      "tags": [
+        "official-r5",
+        "testFunctionArgumentContext"
+      ],
+      "description": "the argument starts from the Patient (the context), not the names (the focus)",
+      "testing": "function arguments",
+      "outputTypes": [
+        "string",
+        "string",
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "Jim"
+        },
+        {
+          "type": "string",
+          "value": "Peter"
+        },
+        {
+          "type": "string",
+          "value": "James"
+        }
+      ]
+    },
+    {
+      "name": "testFunctionArgumentContext2",
+      "expression": "Patient.name.where(family.exists() and family.startsWith(family.substring(0,1))).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        2
+      ],
+      "tags": [
+        "official-r5",
+        "testFunctionArgumentContext"
+      ],
+      "description": "in where(), the arguments are evaluated against the name being tested ($this), not the family",
+      "testing": "function arguments",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "name": "testFunctionArgumentContext3",
+      "expression": "Patient.name.where(given.first().startsWith(given.last().substring(0,1))).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        1
+      ],
+      "tags": [
+        "official-r5",
+        "testFunctionArgumentContext"
+      ],
+      "testing": "function arguments",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "testFunctionArgumentContext4",
+      "expression": "Patient.name.given.take(name.count())",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "Peter",
+        "James",
+        "Jim"
+      ],
+      "tags": [
+        "official-r5",
+        "testFunctionArgumentContext"
+      ],
+      "description": "name.count() is the number of the Patient's names (3), not of the given names' names",
+      "testing": "function arguments",
+      "outputTypes": [
+        "string",
+        "string",
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "Peter"
+        },
+        {
+          "type": "string",
+          "value": "James"
+        },
+        {
+          "type": "string",
+          "value": "Jim"
+        }
+      ]
+    },
+    {
+      "name": "testFunctionArgumentContext5",
+      "expression": "Patient.name.select(given.exclude(given.first()))",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "James",
+        "James"
+      ],
+      "tags": [
+        "official-r5",
+        "testFunctionArgumentContext"
+      ],
+      "description": "in select(), the argument is evaluated against the name ($this)",
+      "testing": "function arguments",
+      "outputTypes": [
+        "string",
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "James"
+        },
+        {
+          "type": "string",
+          "value": "James"
+        }
+      ]
+    },
+    {
+      "name": "testFunctionArgumentContext6",
+      "expression": "Patient.name.first().family.startsWith(Patient.name.first().family.substring(0,3))",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testFunctionArgumentContext"
+      ],
+      "testing": "function arguments",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testFunctionArgumentContext7",
+      "expression": "Patient.name.select(use.union(given))",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "official",
+        "Peter",
+        "James",
+        "usual",
+        "Jim",
+        "maiden",
+        "Peter",
+        "James"
+      ],
+      "tags": [
+        "official-r5",
+        "testFunctionArgumentContext"
+      ],
+      "description": "from the specification: the same as name.select(use | given)",
+      "testing": "function arguments",
+      "outputTypes": [
+        "code",
+        "string",
+        "string",
+        "code",
+        "string",
+        "code",
+        "string",
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "code",
+          "value": "official"
+        },
+        {
+          "type": "string",
+          "value": "Peter"
+        },
+        {
+          "type": "string",
+          "value": "James"
+        },
+        {
+          "type": "code",
+          "value": "usual"
+        },
+        {
+          "type": "string",
+          "value": "Jim"
+        },
+        {
+          "type": "code",
+          "value": "maiden"
+        },
+        {
+          "type": "string",
+          "value": "Peter"
+        },
+        {
+          "type": "string",
+          "value": "James"
+        }
+      ]
+    },
+    {
+      "name": "testFunctionArgumentContext8",
+      "expression": "Patient.name.first().family.substring(length() - 2)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testFunctionArgumentContext"
+      ],
+      "description": "length() is evaluated against the Patient ($this), not the family, and it can't be used on a Patient",
+      "expectError": true,
+      "invalidKind": "semantic",
+      "testing": "function arguments"
+    },
+    {
+      "name": "testFunctionArgumentContext9",
+      "expression": "Patient.name.given.first().substring(0, length() - 1)",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testFunctionArgumentContext"
+      ],
+      "description": "length() is evaluated against the Patient ($this), not the given name, and it can't be used on a Patient",
+      "expectError": true,
+      "invalidKind": "semantic",
+      "testing": "function arguments"
+    }
+  ]
+}

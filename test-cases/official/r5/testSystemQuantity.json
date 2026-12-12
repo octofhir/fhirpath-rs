@@ -1,0 +1,590 @@
+{
+  "name": "testSystemQuantity",
+  "description": "A System.Quantity has a value (a Decimal) and a unit (a String: the UCUM code, or a calendar duration keyword). That's the same whether the Quantity is a literal, or the result of an operator or toQuantity()",
+  "source": "fhir-test-cases r5/fhirpath/tests-fhir-r5.xml @ bde5d07950c72143c025919be776c4b2938649f4",
+  "fhirVersion": "r5",
+  "tests": [
+    {
+      "name": "testSystemQuantity1",
+      "expression": "(3 'mg').value",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        3.0
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "decimal"
+      ],
+      "outputs": [
+        {
+          "type": "decimal",
+          "value": "3"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity2",
+      "expression": "(3 'mg').unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "mg"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "mg"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity3",
+      "expression": "(3 days).unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "days"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "a calendar duration keyword",
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "days"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity4",
+      "expression": "(1 'g' + 1 'mg').value",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        1001.0
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "decimal"
+      ],
+      "outputs": [
+        {
+          "type": "decimal",
+          "value": "1001"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity5",
+      "expression": "(1 'g' + 1 'mg').unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "mg"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "mg"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity6",
+      "expression": "(2 'kg' - 500 'g').value = 1500",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity7",
+      "expression": "(2 'mg' * 3).unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "mg"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "mg"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity8",
+      "expression": "(1 week + 1 day).value.toString()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "8"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "converting a unit doesn't add precision",
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "8"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity9",
+      "expression": "(1 'g' + 1 'mg').value.toString()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1001"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "1001"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity10",
+      "expression": "'3 \\'mg\\''.toQuantity().unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "mg"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "mg"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity11",
+      "expression": "5.toQuantity().unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity12",
+      "expression": "(Observation.value + 1 'kg').unit",
+      "input": null,
+      "inputfile": "observation-example.json",
+      "expected": [
+        "[lb_av]"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "a FHIR Quantity in arithmetic: the result's unit is the UCUM code, not the FHIR Quantity's unit ('lbs')",
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "[lb_av]"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity13",
+      "expression": "(3 'mg').code",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "a System.Quantity has no code",
+      "expectError": true,
+      "invalidKind": "semantic",
+      "testing": "system quantity"
+    },
+    {
+      "name": "testSystemQuantity14",
+      "expression": "(4 days + 1 day).unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "days"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "two quantities written with the same calendar keyword: the result keeps it (plural)",
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "days"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity15",
+      "expression": "(4 days + 1 day).toString()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "5 days"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "5 days"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity16",
+      "expression": "(4 days + 1 'd').unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "d"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "a calendar keyword and the UCUM unit (the same, for week and less): the UCUM unit",
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "d"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity17",
+      "expression": "(1 year + 1 year).unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "years"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "years"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity18",
+      "expression": "(2 * 3 days).unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "days"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "scaled, in its own unit",
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "days"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity19",
+      "expression": "'1 year'.toQuantity().unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "a"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "a calendar year in a string is the UCUM year, and keeps that unit (what a calendar year in a string means is before the committee)",
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "a"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity20",
+      "expression": "'1 year'.toQuantity().toString()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "1 'a'"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "1 'a'"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity21",
+      "expression": "'1 year'.toQuantity().toString().toQuantity() = '1 year'.toQuantity()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "it prints as what it is, so it re-parses to the same value",
+      "testing": "system quantity",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testSystemQuantity22",
+      "expression": "'1 day'.toQuantity().unit",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "day"
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "for week and less, the keyword is the UCUM unit, so it's kept",
+      "testing": "system quantity",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "day"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityUnitOnly1",
+      "expression": "Parameters.parameter[4].value > 5 'mg'",
+      "input": null,
+      "inputfile": "parameters-example-quantities.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "a unit with no code (display text) is not the UCUM unit: no comparison, as for =",
+      "testing": "quantity units"
+    },
+    {
+      "name": "testQuantityUnitOnly2",
+      "expression": "Parameters.parameter[4].value + 1 'mg'",
+      "input": null,
+      "inputfile": "parameters-example-quantities.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "... nor arithmetic",
+      "testing": "quantity units"
+    },
+    {
+      "name": "testQuantityUnitOnly3",
+      "expression": "Parameters.parameter[4].value = 10 'mg'",
+      "input": null,
+      "inputfile": "parameters-example-quantities.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "testing": "quantity units"
+    },
+    {
+      "name": "testQuantityUnitOnly4",
+      "expression": "Parameters.parameter[2].value <= Parameters.parameter[3].value",
+      "input": null,
+      "inputfile": "parameters-example-quantities.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "with no code on either side, the units are compared (tablets and tablets)",
+      "testing": "quantity units",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testQuantityUnitOnly5",
+      "expression": "Parameters.parameter[2].value < Parameters.parameter[4].value",
+      "input": null,
+      "inputfile": "parameters-example-quantities.json",
+      "expected": [],
+      "tags": [
+        "official-r5",
+        "testSystemQuantity"
+      ],
+      "description": "different units, neither with a code",
+      "testing": "quantity units"
+    }
+  ]
+}

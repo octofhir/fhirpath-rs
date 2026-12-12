@@ -26,6 +26,13 @@
         "unit": "tablets",
         "value": 1
       }
+    },
+    {
+      "name": "unit-mg",
+      "valueQuantity": {
+        "unit": "mg",
+        "value": 10
+      }
     }
   ],
   "resourceType": "Parameters"

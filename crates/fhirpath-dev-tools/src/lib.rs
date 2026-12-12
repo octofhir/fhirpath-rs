@@ -21,6 +21,7 @@ pub mod common;
 pub mod conformance;
 pub mod metadata;
 pub mod test_support;
+pub mod test_terminology;
 
 // Re-export common functionality
 pub use common::*;

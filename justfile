@@ -76,6 +76,12 @@ test-official-r5:
 test-official-r6:
     cargo run --package fhirpath-dev-tools --bin test-coverage -- --official r6
 
+# Run the separately wrapped HL7 stress group under time and heap limits.
+test-official-stress:
+    cargo build --locked -p fhirpath-dev-tools --features stress-worker --bin test-coverage
+    cp "${CARGO_TARGET_DIR:-target}/debug/test-coverage" "${CARGO_TARGET_DIR:-target}/debug/test-stress-worker"
+    python3 -I test-cases/official/stress.py "${CARGO_TARGET_DIR:-target}/debug/test-stress-worker"
+
 # Re-sync test-cases/official from a local fhir-test-cases checkout
 sync-official-tests FTC:
     test-cases/official/sync.sh {{FTC}}

@@ -1,6 +1,6 @@
 {
   "name": "testIndexer",
-  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ 4435b9d",
+  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919be776c4b2938649f4",
   "fhirVersion": "r6",
   "tests": [
     {
@@ -61,6 +61,335 @@
       ],
       "description": "a negative index is out of range, so the result is empty",
       "testing": "[]"
+    },
+    {
+      "name": "testIndexerLeading1",
+      "expression": "name[0].given = 'Peter' | 'James'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "description": "a leading indexer without a type prefix: the = applies to the whole path",
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading2",
+      "expression": "name[1].given = 'Jim'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading3",
+      "expression": "name[0].family = 'Windsor'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading4",
+      "expression": "name[2].family = 'Windsor'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading5",
+      "expression": "name[0].exists() and false",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading6",
+      "expression": "(name[0] | name[1]).count()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        2
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "description": "the union is inside the brackets, so it applies to both indexed names",
+      "testing": "[]",
+      "outputTypes": [
+        "integer"
+      ],
+      "outputs": [
+        {
+          "type": "integer",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading7",
+      "expression": "name[0] = name[0]",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "description": "an operator straight after the indexer",
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading8",
+      "expression": "name[0] = name[1]",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        false
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading9",
+      "expression": "name[0] is HumanName",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading10",
+      "expression": "name[1].given.count() + 1 = 2",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "description": "several operators after a leading indexer, with precedence",
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading11",
+      "expression": "name[0].family + ', ' + name[0].given.first()",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "Chalmers, Peter"
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "testing": "[]",
+      "outputTypes": [
+        "string"
+      ],
+      "outputs": [
+        {
+          "type": "string",
+          "value": "Chalmers, Peter"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading12",
+      "expression": "name[0].given[1] = 'James'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "description": "an indexer on the leading name and on a later one",
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading13",
+      "expression": "name[0 + 1].given = 'Jim'",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "description": "an expression in the index",
+      "testing": "[]",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testIndexerLeading14",
+      "expression": "Patient.name.where(given[0] = 'Jim').use",
+      "input": null,
+      "inputfile": "patient-example.json",
+      "expected": [
+        "usual"
+      ],
+      "tags": [
+        "official-r6",
+        "testIndexer"
+      ],
+      "description": "a leading indexer inside a function parameter",
+      "testing": "[]",
+      "outputTypes": [
+        "code"
+      ],
+      "outputs": [
+        {
+          "type": "code",
+          "value": "usual"
+        }
+      ]
     }
   ]
 }

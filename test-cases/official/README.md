@@ -3,7 +3,7 @@
 Unmodified copies of the HL7 test suites from
 [fhir-test-cases](https://github.com/FHIR/fhir-test-cases), converted to the JSON
 suite format the dev-tools runners read. The `source` field of every suite records the
-upstream file and commit.
+upstream file and commit. The current snapshot is [bde5d079, 10 December 2026](https://github.com/FHIR/fhir-test-cases/commit/bde5d07950c72143c025919be776c4b2938649f4).
 
 ```
 official/
@@ -24,14 +24,28 @@ official/
 ```
 just test-official-r5    # report: TEST_COVERAGE_OFFICIAL_R5.md
 just test-official-r6    # report: TEST_COVERAGE_OFFICIAL_R6.md
+just test-official-stress
 ```
 
 These runs are report-only. `just test-coverage` (the CI gate) does not include them.
-The seven supported Java RI document extensions are run, including all 115 cases
-per version; other unsupported custom extensions are skipped. Official runs enable
-strict casts. Remaining differences are still failures and are explained in
-`failure-causes.json`; add `--require-classifications` to the runner to reject new
-unexplained failures. The original cases and expectations are never patched.
+Both versions run all 142 cases for the nine Java reference implementation document
+extensions. Official runs enable strict casts. Every remaining mismatch or error
+counts as a failure. The original cases and expectations are never patched.
+`failure-causes.json` documents previously investigated cases. Adding
+`--require-classifications` rejects every unclassified failure.
+
+The runners use the complete [published R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/cm-address-use-v2.json.html)
+from [the dev-tools fixtures](../../crates/fhirpath-dev-tools/fixtures/cm-address-use-v2.json)
+for that canonical URL in both versions. Its single source group lets primitive
+codes be translated locally. Other terminology operations use tx.fhir.org.
+The production evaluator delegates all translations to the host provider.
+
+HL7 wraps the 51 stress cases per version in `<hacker>`. Standard reports include
+them in the suite total and show them as skipped. Run `just test-official-stress`
+for the [separate stress results](STRESS.md). Each case has its own debug process,
+a 128 MiB Rust heap budget and a 2 second wall timeout including startup.
+Timeouts, allocator aborts and other process failures remain visible.
+The limit excludes stacks and native allocations. Results vary by host and load.
 
 The document group also has a deterministic offline integration test:
 
@@ -42,8 +56,8 @@ cargo test -p fhirpath-dev-tools --test document_functions
 ## Updating
 
 ```
-git clone --depth 1 https://github.com/FHIR/fhir-test-cases.git /tmp/fhir-test-cases
-just sync-official-tests /tmp/fhir-test-cases
+git -C ../fhir-test-cases rev-parse HEAD
+FTC_COMMIT=$(git -C ../fhir-test-cases rev-parse HEAD) just sync-official-tests ../fhir-test-cases
 ```
 
 `sync.sh` regenerates everything here and then runs `verify.py`. `verify.py` is an

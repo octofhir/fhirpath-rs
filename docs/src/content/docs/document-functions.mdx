@@ -2,8 +2,8 @@
 title: Document functions
 ---
 
-These seven functions are **HL7 Java reference-implementation extensions**, not
-standard FHIRPath. They are included in the default FHIR function registry and
+These nine functions extend standard FHIRPath with **HL7 Java document navigation**.
+They are included in the default FHIR function registry and
 implemented using this engine's shared nodes, ModelProvider and TerminologyProvider.
 
 ## Signatures
@@ -15,7 +15,9 @@ implemented using this engine's shared nodes, ModelProvider and TerminologyProvi
 | `entryIn(valueSet [, min, max])` | Composition.section | Resource |
 | `resources(system, code [, type])` | Bundle or resources inside a Bundle | Resource |
 | `resourcesIn(valueSet [, type])` | Bundle or resources inside a Bundle | Resource |
-| `sameSubject([other])` | singleton Resource | Boolean |
+| `sameSubject([other])` | singleton Resource or Composition.section | Boolean |
+| `isKnown()` | Composition.section collection | Boolean |
+| `hasData()` | Composition.section collection | Boolean |
 | `hasCoding(system, code [, version])` | Coding or CodeableConcept | Boolean |
 
 Arguments are evaluated in the caller's scope. Empty system/code/version arguments
@@ -49,7 +51,17 @@ medication references. An optional resource type filter must exist in the model.
 
 `sameSubject()` compares singleton subject/patient references, or their identifier
 system and value. Without `other`, it uses the Composition in the root document
-Bundle. Missing subjects or non-singleton inputs return empty.
+Bundle. A section without a focus inherits the document subject and returns true.
+A section with a focus compares it with the subject of `other` or its owning
+Composition. Missing subjects or non-singleton inputs return empty.
+
+For `isKnown()` and `hasData()`, an empty input returns empty. Every item must be
+a section satisfying the predicate. A non-section returns false.
+
+- `isKnown()` accepts sections with no `emptyReason` or an explicit `nilknown`
+  coding from the HL7 list-empty-reason system.
+- `hasData()` accepts sections with an entry or any `emptyReason` explanation.
+  Narrative alone does not qualify.
 
 ## Terminology
 
@@ -60,7 +72,7 @@ No network client or terminology catalogue is built into these functions.
 
 ## Verification
 
-The unmodified R5 and R6 `documentFunctions` corpora contain 115 cases each. Both are
+The unmodified R5 and R6 `documentFunctions` corpora contain 142 cases each. Both are
 also replayed with a deterministic local terminology provider, separately from the
 standard conformance gate. The official reports include these extensions explicitly.
 
