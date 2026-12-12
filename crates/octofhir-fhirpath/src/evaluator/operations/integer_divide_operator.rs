@@ -4,7 +4,6 @@
 
 use async_trait::async_trait;
 use rust_decimal::Decimal;
-use rust_decimal::prelude::ToPrimitive;
 use std::sync::Arc;
 
 use crate::core::{Collection, FhirPathType, FhirPathValue, Result, TypeSignature};
@@ -37,64 +36,47 @@ impl IntegerDivideOperatorEvaluator {
         Arc::new(Self::new())
     }
 
-    /// Perform integer division on two FhirPathValues
+    /// Divide exact mantissas and discard the fractional part. Dividing the
+    /// Decimals first could round a value just below an integer up to it.
+    /// A Decimal mantissa has 96 bits, so the signed remainder times ten
+    /// always fits in i128. There are at most 28 scale digits to account for.
+    fn truncated_division(left: Decimal, right: Decimal) -> Option<FhirPathValue> {
+        let divisor = right.mantissa();
+        let mut quotient = left.mantissa().checked_div(divisor)?;
+        if left.scale() >= right.scale() {
+            quotient /= 10_i128.pow(left.scale() - right.scale());
+        } else {
+            let mut remainder = left.mantissa() % divisor;
+            for _ in left.scale()..right.scale() {
+                remainder *= 10;
+                quotient = quotient.checked_mul(10)?.checked_add(remainder / divisor)?;
+                remainder %= divisor;
+            }
+        }
+        i32::try_from(quotient)
+            .ok()
+            .map(|n| FhirPathValue::integer(n.into()))
+    }
+
     fn integer_divide_values(
         &self,
         left: &FhirPathValue,
         right: &FhirPathValue,
-    ) -> Result<Option<FhirPathValue>> {
+    ) -> Option<FhirPathValue> {
         match (left, right) {
-            // Integer division
-            (FhirPathValue::Integer(l, _, _), FhirPathValue::Integer(r, _, _)) => {
-                if *r == 0 {
-                    return Ok(None);
-                }
-                Ok(l.checked_div(*r)
-                    .and_then(|v| FhirPathValue::integer_result(v, left, right)))
-            }
-
-            // Decimal integer division (truncate to integer)
+            (FhirPathValue::Integer(l, _, _), FhirPathValue::Integer(r, _, _)) => l
+                .checked_div(*r)
+                .and_then(|v| FhirPathValue::integer_result(v, left, right)),
             (FhirPathValue::Decimal(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
-                if *r == Decimal::ZERO {
-                    return Ok(None); // division by zero is empty
-                }
-                let result = *l / *r;
-                // Convert to integer (truncate towards zero)
-                let integer_result = match result.trunc().to_i64() {
-                    Some(value) => value,
-                    None => return Ok(None),
-                };
-                Ok(Some(FhirPathValue::integer(integer_result)))
+                Self::truncated_division(*l, *r)
             }
-
-            // Mixed integer/decimal integer division
             (FhirPathValue::Integer(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
-                if *r == Decimal::ZERO {
-                    return Ok(None); // division by zero is empty
-                }
-                let left_decimal = Decimal::from(*l);
-                let result = left_decimal / *r;
-                let integer_result = match result.trunc().to_i64() {
-                    Some(value) => value,
-                    None => return Ok(None),
-                };
-                Ok(Some(FhirPathValue::integer(integer_result)))
+                Self::truncated_division(Decimal::from(*l), *r)
             }
             (FhirPathValue::Decimal(l, _, _), FhirPathValue::Integer(r, _, _)) => {
-                if *r == 0 {
-                    return Ok(None); // division by zero is empty
-                }
-                let right_decimal = Decimal::from(*r);
-                let result = *l / right_decimal;
-                let integer_result = match result.trunc().to_i64() {
-                    Some(value) => value,
-                    None => return Ok(None),
-                };
-                Ok(Some(FhirPathValue::integer(integer_result)))
+                Self::truncated_division(*l, Decimal::from(*r))
             }
-
-            // Invalid combinations
-            _ => Ok(None),
+            _ => None,
         }
     }
 }
@@ -129,7 +111,7 @@ impl OperationEvaluator for IntegerDivideOperatorEvaluator {
             });
         };
 
-        match self.integer_divide_values(left_value, right_value)? {
+        match self.integer_divide_values(left_value, right_value) {
             Some(result) => Ok(EvaluationResult {
                 value: Collection::single(result),
             }),

@@ -169,3 +169,47 @@ async fn signed_operations_preserve_long_and_do_not_negate_minima_for_unary_plus
         );
     }
 }
+
+#[tokio::test]
+async fn truncated_division_is_checked_before_converting_to_integer() {
+    use octofhir_fhirpath::FhirPathValue;
+    use rust_decimal::Decimal;
+
+    let engine = test_engine().await;
+    let context = test_context();
+    context.set_variable("maxDecimal".into(), FhirPathValue::decimal(Decimal::MAX));
+    context.set_variable(
+        "minUnit".into(),
+        FhirPathValue::decimal(Decimal::new(1, 28)),
+    );
+    for expression in [
+        "%maxDecimal div %minUnit",
+        "99 div %minUnit",
+        "2147483648.0 div 1",
+        "(-2147483649.0) div 1",
+        "1.0 div 0.0",
+        "0 div 0.0",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert!(result.value.is_empty(), "{expression}: {:?}", result.value);
+    }
+    for expression in [
+        "(5.9 div 2) = 2",
+        "(5.5 div 0.7) = 7",
+        "(5.5 div (-0.07)) = -78",
+        "((-5.5) div (-0.007)) = 785",
+        "((-2147483648.5) div 1) = -2147483648",
+        "((-5.9) div 2.0) = -2",
+        "(5 div (-2.0)) = -2",
+        "((%maxDecimal - 1) div %maxDecimal) = 0",
+        "(5L div 2) is System.Long",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert_eq!(
+            result.value.first().and_then(|v| v.as_boolean()),
+            Some(true),
+            "{expression}: {:?}",
+            result.value
+        );
+    }
+}
