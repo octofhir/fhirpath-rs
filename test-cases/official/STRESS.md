@@ -8,29 +8,28 @@ the ordinary test runner disagreed with the recorded expectation, even
 where HL7 also allows a different resource limit. These results are
 separate from the standard conformance run.
 
-After the overflow fix, only `testHackerNumberDateAddSeconds`,
-`testHackerNumberTimeAdd` and `testHackerNumberDecimalSquare` were rerun
-for both versions with the same limits. The other rows retain their results
-from the full run at [b4fb720](https://github.com/octofhir/fhirpath-rs/commit/b4fb720de35afcea6e3a1c8f418ce3995bde4220).
+After [the overflow fix](https://github.com/octofhir/fhirpath-rs/commit/756d40b500c7017b4bd189abbbeece888491ecfa),
+the date addition, time addition and decimal square cases were rerun in both
+versions. A second targeted run covered the integer and decimal power cases
+and the round case. Both reruns used the same limits. The remaining rows
+retain their results from the [full run](https://github.com/octofhir/fhirpath-rs/commit/b4fb720de35afcea6e3a1c8f418ce3995bde4220).
 
 ## R5 (51 cases)
 
 Source `fhir-test-cases r5/fhirpath/tests-fhir-r5.xml @ bde5d07950c72143c025919be776c4b2938649f4`
 
-- error — 3
 - heap limit — 22
 - mismatch — 2
-- passed — 19
+- passed — 22
 - timeout — 5
 
 ## R6 (51 cases)
 
 Source `fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919be776c4b2938649f4`
 
-- error — 3
 - heap limit — 21
 - mismatch — 4
-- passed — 19
+- passed — 22
 - timeout — 4
 
 ## Individual results
@@ -71,11 +70,11 @@ Source `fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919b
 | `testHackerDeepFunctions` | timeout | timeout |
 | `testHackerDeepNot` | heap limit | heap limit |
 | `testHackerDeepOperators` | timeout | mismatch |
-| `testHackerNumberPower` | error | error |
-| `testHackerNumberDecimalPower` | error | error |
+| `testHackerNumberPower` | passed | passed |
+| `testHackerNumberDecimalPower` | passed | passed |
 | `testHackerNumberBigDecimal` | passed | passed |
 | `testHackerNumberBigQuantity` | passed | passed |
-| `testHackerNumberRound` | error | error |
+| `testHackerNumberRound` | passed | passed |
 | `testHackerNumberBoundary` | passed | passed |
 | `testHackerNumberDateAdd` | passed | passed |
 | `testHackerNumberDateAddSeconds` | passed | passed |

@@ -121,11 +121,9 @@ impl PureFunctionEvaluator for RoundFunctionEvaluator {
                             "round function precision must be non-negative".to_string(),
                         ));
                     }
-                    if *i > 28 {
-                        return Err(FhirPathError::evaluation_error(
-                            crate::core::error_code::FP0051,
-                            "round function precision cannot exceed 28 decimal places".to_string(),
-                        ));
+                    if *i > i64::from(Decimal::MAX_SCALE) {
+                        // The requested nonnegative scale cannot be represented.
+                        return Ok(EvaluationResult::new(Collection::empty()));
                     }
                     *i as u32
                 }

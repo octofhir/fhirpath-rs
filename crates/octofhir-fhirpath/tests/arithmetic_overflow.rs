@@ -70,3 +70,58 @@ async fn decimal_overflow_returns_empty_for_addition_subtraction_and_division() 
         assert!(result.value.is_empty(), "{expression}: {:?}", result.value);
     }
 }
+
+#[tokio::test]
+async fn exact_integer_powers_and_decimal_exponents() {
+    use octofhir_fhirpath::FhirPathValue;
+    use rust_decimal::Decimal;
+    let engine = test_engine().await;
+    let context = test_context();
+    context.set_variable("exponent".into(), FhirPathValue::decimal(Decimal::MAX));
+    for expression in [
+        "9007199254740993L.power(1) = 9007199254740993L",
+        "2.5.power(2.0) = 6.25",
+        "4.power(0.5) = 2.0",
+        "0.power(0) = 1.0",
+        "0.power(1.1) = 0.0",
+        "(-1).power(%exponent) = -1.0",
+        "(-2).power(-3) = -0.125",
+        "0.5.power(-4) = 16.0",
+        "2.power(3) is System.Decimal",
+        "1.5.round(28) = 1.5",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert_eq!(
+            result.value.first().and_then(|v| v.as_boolean()),
+            Some(true),
+            "{expression}: {:?}",
+            result.value
+        );
+    }
+}
+
+#[tokio::test]
+async fn unrepresentable_power_and_round_scale_return_empty() {
+    let engine = test_engine().await;
+    let context = test_context();
+    for expression in [
+        "0.power(-1)",
+        "(-2).power(0.5)",
+        "10.power(29)",
+        "1.1.power(2147483647)",
+        "0.1.power(29)",
+        "2.power(-100)",
+        "2.power(99999999.5)",
+        "1.5.round(29)",
+        "1.5.round(2147483647)",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert!(result.value.is_empty(), "{expression}: {:?}", result.value);
+    }
+    for expression in ["1.5.round(-1)", "2.power('3')", "(1 | 2).power(2)"] {
+        assert!(
+            engine.evaluate(expression, &context).await.is_err(),
+            "{expression}"
+        );
+    }
+}

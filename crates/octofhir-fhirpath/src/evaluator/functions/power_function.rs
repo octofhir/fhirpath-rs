@@ -84,23 +84,13 @@ impl PureFunctionEvaluator for PowerFunctionEvaluator {
             ));
         }
 
-        // Get the base value
-        let base_float = match &input[0] {
-            FhirPathValue::Integer(i, _, _) => *i as f64,
-            FhirPathValue::Decimal(d, _, _) => d.to_f64().ok_or_else(|| {
-                FhirPathError::evaluation_error(
-                    crate::core::error_code::FP0058,
-                    "Decimal value cannot be converted to f64 for power calculation".to_string(),
-                )
-            })?,
-            _ => {
-                return Err(FhirPathError::evaluation_error(
-                    crate::core::error_code::FP0055,
-                    "power function can only be called on numeric values (Integer or Decimal)"
-                        .to_string(),
-                ));
-            }
-        };
+        let base = number(&input[0]).ok_or_else(|| {
+            FhirPathError::evaluation_error(
+                crate::core::error_code::FP0055,
+                "power function can only be called on numeric values (Integer or Decimal)"
+                    .to_string(),
+            )
+        })?;
 
         // Get the pre-evaluated exponent argument
         // Handle empty exponent parameter - propagate empty collections
@@ -117,60 +107,76 @@ impl PureFunctionEvaluator for PowerFunctionEvaluator {
             ));
         }
 
-        let exponent_float = match &args[0][0] {
-            FhirPathValue::Integer(i, _, _) => *i as f64,
-            FhirPathValue::Decimal(d, _, _) => d.to_f64().ok_or_else(|| {
-                FhirPathError::evaluation_error(
-                    crate::core::error_code::FP0058,
-                    "Decimal exponent cannot be converted to f64 for power calculation".to_string(),
-                )
-            })?,
-            _ => {
-                return Err(FhirPathError::evaluation_error(
-                    crate::core::error_code::FP0057,
-                    "power function exponent argument must be a numeric value".to_string(),
-                ));
-            }
-        };
-
-        // Handle special cases
-        if base_float == 0.0 && exponent_float < 0.0 {
-            return Err(FhirPathError::evaluation_error(
-                crate::core::error_code::FP0051,
-                "power function: 0 raised to a negative power is undefined".to_string(),
-            ));
-        }
-
-        if base_float < 0.0 && exponent_float.fract() != 0.0 {
-            // Per FHIRPath spec, negative base with non-integer exponent returns empty collection
-            return Ok(EvaluationResult {
-                value: crate::core::Collection::empty(),
-            });
-        }
-
-        let result_float = base_float.powf(exponent_float);
-
-        // Check for invalid results
-        if !result_float.is_finite() {
-            return Err(FhirPathError::evaluation_error(
-                crate::core::error_code::FP0058,
-                "power result is infinite or not a number".to_string(),
-            ));
-        }
-
-        let result_decimal = Decimal::from_f64(result_float).ok_or_else(|| {
+        let exponent = number(&args[0][0]).ok_or_else(|| {
             FhirPathError::evaluation_error(
-                crate::core::error_code::FP0058,
-                "power result cannot be represented as Decimal".to_string(),
+                crate::core::error_code::FP0057,
+                "power function exponent argument must be a numeric value".to_string(),
             )
         })?;
 
-        Ok(EvaluationResult {
-            value: crate::core::Collection::from(vec![FhirPathValue::decimal(result_decimal)]),
-        })
+        let Some(result) = checked_power(base, exponent) else {
+            return Ok(EvaluationResult::new(Collection::empty()));
+        };
+        Ok(EvaluationResult::from_values(vec![FhirPathValue::decimal(
+            result,
+        )]))
     }
 
     fn metadata(&self) -> &FunctionMetadata {
         &self.metadata
     }
+}
+
+fn number(value: &FhirPathValue) -> Option<Decimal> {
+    match value {
+        FhirPathValue::Integer(i, _, _) => Some(Decimal::from(*i)),
+        FhirPathValue::Decimal(d, _, _) => Some(*d),
+        _ => None,
+    }
+}
+
+/// Integer powers retain decimal precision. Squaring needs at most one iteration
+/// per exponent bit, even for the largest representable exponent.
+fn checked_power(base: Decimal, exponent: Decimal) -> Option<Decimal> {
+    if exponent.is_zero() {
+        return Some(Decimal::ONE);
+    }
+    if base.is_zero() {
+        return exponent.is_sign_positive().then_some(Decimal::ZERO);
+    }
+
+    let result = if exponent.fract().is_zero() {
+        let mut power = exponent.to_i128()?.unsigned_abs();
+        // Invert the smaller magnitude first to avoid rounding intermediate
+        // denominators near the minimum decimal scale.
+        let invert_base = exponent.is_sign_negative() && base.abs() < Decimal::ONE;
+        let mut factor = if invert_base {
+            Decimal::ONE.checked_div(base)?
+        } else {
+            base
+        };
+        let mut result = Decimal::ONE;
+        while power != 0 {
+            if power & 1 != 0 {
+                result = result.checked_mul(factor)?;
+            }
+            power >>= 1;
+            if power != 0 {
+                factor = factor.checked_mul(factor)?;
+            }
+        }
+        if exponent.is_sign_negative() && !invert_base {
+            Decimal::ONE.checked_div(result)?
+        } else {
+            result
+        }
+    } else {
+        if base.is_sign_negative() {
+            return None;
+        }
+        Decimal::from_f64(base.to_f64()?.powf(exponent.to_f64()?))?
+    };
+
+    // A nonzero base has no exact zero power. Report underflow as empty.
+    (!result.is_zero()).then_some(result)
 }
