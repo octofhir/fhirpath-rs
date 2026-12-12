@@ -15,16 +15,16 @@ Translation against the [HL7 R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/c
 |--------|-------|------------|
 | **Total Test Suites** | 118 | 100% |
 | **Total Individual Tests** | 1925 | 100% |
-| **Passing Tests** | 1783 | 92.6% |
-| **Failing Tests** | 58 | 3.0% |
+| **Passing Tests** | 1801 | 93.6% |
+| **Failing Tests** | 40 | 2.1% |
 | **Error Tests** | 33 | 1.7% |
 | **Skipped Tests** | 51 | 2.6% |
 
 ## Test Results by Suite
 
-Of 1874 executed tests, 1783 passed (95.1%). The full-suite rate above includes skipped tests in the denominator. See the [isolated stress results](test-cases/official/STRESS.md) for the separately run `hacker` group.
+Of 1874 executed tests, 1801 passed (96.1%). The full-suite rate above includes skipped tests in the denominator. See the [isolated stress results](test-cases/official/STRESS.md) for the separately run `hacker` group.
 
-### 🟡 OFFICIAL-R5 (92.6% - 1783/1925 tests)
+### 🟡 OFFICIAL-R5 (93.6% - 1801/1925 tests)
 
 - **Comparable.json** - 100.0% (3/3 tests) (Complete)
 - **Precision.json** - 100.0% (6/6 tests) (Complete)
@@ -127,6 +127,7 @@ Of 1874 executed tests, 1783 passed (95.1%). The full-suite rate above includes 
 - **testTrim.json** - 100.0% (6/6 tests) (Complete)
 - **testTruncate.json** - 100.0% (4/4 tests) (Complete)
 - **testType.json** - 100.0% (30/30 tests) (Complete)
+- **testTypeNames.json** - 100.0% (85/85 tests) (Complete)
 - **testUnion.json** - 100.0% (13/13 tests) (Complete)
 - **testVariables.json** - 100.0% (4/4 tests) (Complete)
 - **testWhere.json** - 100.0% (5/5 tests) (Complete)
@@ -138,8 +139,7 @@ Of 1874 executed tests, 1783 passed (95.1%). The full-suite rate above includes 
 - **testLessThan.json** - 94.4% (34/36 tests) (Partial)
 - **testGreaterThan.json** - 93.9% (31/33 tests) (Partial)
 - **testLessOrEqual.json** - 93.9% (31/33 tests) (Partial)
-- **testQuantityArithmetic.json** - 81.2% (78/96 tests) (Partial)
-- **testTypeNames.json** - 80.0% (68/85 tests) (Partial)
+- **testQuantityArithmetic.json** - 82.3% (79/96 tests) (Partial)
 - **HTMLChecks.json** - 71.4% (5/7 tests) (Partial)
 - **testSystemQuantity.json** - 70.4% (19/27 tests) (Partial)
 - **hacker.json** - 0.0% (0/51 tests) (51 skipped, 0 errors)
@@ -250,6 +250,7 @@ Of 1874 executed tests, 1783 passed (95.1%). The full-suite rate above includes 
 - **testTrim.json** - 6/6 tests (official-r5)
 - **testTruncate.json** - 4/4 tests (official-r5)
 - **testType.json** - 30/30 tests (official-r5)
+- **testTypeNames.json** - 85/85 tests (official-r5)
 - **testUnion.json** - 13/13 tests (official-r5)
 - **testVariables.json** - 4/4 tests (official-r5)
 - **testWhere.json** - 5/5 tests (official-r5)
@@ -264,8 +265,7 @@ Of 1874 executed tests, 1783 passed (95.1%). The full-suite rate above includes 
 - **testLessThan.json** - 94.4% (34/36 tests) (official-r5)
 - **testGreaterThan.json** - 93.9% (31/33 tests) (official-r5)
 - **testLessOrEqual.json** - 93.9% (31/33 tests) (official-r5)
-- **testQuantityArithmetic.json** - 81.2% (78/96 tests) (official-r5)
-- **testTypeNames.json** - 80.0% (68/85 tests) (official-r5)
+- **testQuantityArithmetic.json** - 82.3% (79/96 tests) (official-r5)
 - **HTMLChecks.json** - 71.4% (5/7 tests) (official-r5)
 - **testSystemQuantity.json** - 70.4% (19/27 tests) (official-r5)
 
@@ -331,7 +331,6 @@ Actual failures stay counted above; classifications do not turn them into passes
 | testLessOrEqual/testLessOrEqual30 | unclassified | Needs investigation | — |
 | testLessThan/testLessThan29 | test | FHIRPath 3.x defines calendar-to-calendar conversion factors. The snapshot expects empty for these comparisons between calendar units. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#comparison) |
 | testLessThan/testLessThan33 | unclassified | Needs investigation | — |
-| testQuantityArithmetic/testQuantityArithmetic9 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic30 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic34 | unclassified | Needs investigation | — |
 | testQuantityArithmetic/testQuantityArithmetic35 | unclassified | Needs investigation | — |
@@ -357,35 +356,18 @@ Actual failures stay counted above; classifications do not turn them into passes
 | testSystemQuantity/testQuantityUnitOnly1 | unclassified | Needs investigation | — |
 | testSystemQuantity/testQuantityUnitOnly2 | unclassified | Needs investigation | — |
 | testSystemQuantity/testQuantityUnitOnly3 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames11 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames12 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames15 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames16 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames19 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames20 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames31 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames37 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames38 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames39 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames40 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames50 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames63 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames65 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames68 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames74 | unclassified | Needs investigation | — |
-| testTypeNames/testTypeNames84 | unclassified | Needs investigation | — |
 | testTypes/testStringDateTimeToDate | unclassified | Needs investigation | — |
 
 ## Summary
 
-The engine passed **92.6% of the cases in this report**, including any skipped cases in the denominator.
+The engine passed **93.6% of the cases in this report**, including any skipped cases in the denominator.
 
 ### Key Statistics
 - **Test Suites**: 118
 - **Total Tests**: 1925
-- **Pass Rate**: 92.6%
+- **Pass Rate**: 93.6%
 
 ---
 
-*Report generated on: 2026-12-12 21:03:51*
+*Report generated on: 2026-12-12 21:11:03*
 *Command: `just test-official-r5` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --official r5`*

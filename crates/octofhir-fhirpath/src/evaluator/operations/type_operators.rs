@@ -12,32 +12,7 @@ use crate::evaluator::operator_registry::{
 };
 use crate::evaluator::{EvaluationContext, EvaluationResult};
 
-/// Returns true when `value` is a FHIR resource whose JSON `resourceType` matches
-/// (or is derived from) `target_type`. Polymorphic elements (e.g.
-/// `Bundle.entry.resource`) give resources a generic static TypeInfo of
-/// "Resource", so the concrete type must be read from the JSON itself.
-fn resource_type_matches(
-    value: &FhirPathValue,
-    target_type: &str,
-    context: &EvaluationContext,
-) -> bool {
-    let FhirPathValue::Resource(node, _, _) = value else {
-        return false;
-    };
-    let Some(resource_type) = node
-        .get("resourceType")
-        .and_then(crate::core::node::FhirNode::as_str)
-    else {
-        return false;
-    };
-    // Strip any namespace from the target (e.g. FHIR.Patient -> Patient).
-    let base_target = target_type.rsplit('.').next().unwrap_or(target_type);
-    resource_type == target_type
-        || resource_type == base_target
-        || context
-            .model_provider()
-            .is_type_derived_from(resource_type, base_target)
-}
+use crate::evaluator::functions::type_checking::type_match::TypeTarget;
 
 /// "is" operator evaluator for type checking
 pub struct IsOperatorEvaluator {
@@ -61,63 +36,6 @@ impl IsOperatorEvaluator {
     /// Create an Arc-wrapped instance for registry registration
     pub fn create() -> Arc<dyn OperationEvaluator> {
         Arc::new(Self::new())
-    }
-
-    /// Enhanced type compatibility checking with namespace support
-    async fn check_type_compatibility(
-        &self,
-        value_type: &crate::core::model_provider::TypeInfo,
-        target_type: &str,
-        context: &EvaluationContext,
-    ) -> Result<bool> {
-        // Handle namespace prefixes (System.Boolean, FHIR.Patient)
-        let (target_namespace, target_type_name) = if target_type.contains('.') {
-            let parts: Vec<&str> = target_type.split('.').collect();
-            (Some(parts[0]), parts[1])
-        } else {
-            (None, target_type)
-        };
-
-        // Check direct type match
-        if value_type.type_name == target_type_name {
-            return Ok(true);
-        }
-
-        // Use ModelProvider.of_type for schema-driven type checking
-        if context
-            .model_provider()
-            .of_type(value_type, target_type_name)
-            .is_some()
-        {
-            return Ok(true);
-        }
-
-        // Check namespace compatibility if specified
-        if let Some(target_ns) = target_namespace
-            && let Some(value_ns) = &value_type.namespace
-            && value_ns != target_ns
-        {
-            return Ok(false);
-        }
-
-        // Check inheritance hierarchy using ModelProvider
-        if let Some(value_name) = &value_type.name
-            && context
-                .model_provider()
-                .is_type_derived_from(value_name, target_type_name)
-        {
-            return Ok(true);
-        }
-
-        // Check type_name derivation as well
-        if context
-            .model_provider()
-            .is_type_derived_from(&value_type.type_name, target_type_name)
-        {
-            return Ok(true);
-        }
-
-        Ok(false)
     }
 }
 
@@ -166,19 +84,10 @@ impl OperationEvaluator for IsOperatorEvaluator {
             ));
         };
 
-        // FHIR resources reached via a polymorphic element (e.g.
-        // `Bundle.entry.resource`) have a generic static TypeInfo ("Resource");
-        // their concrete type is in the JSON `resourceType`. Honour it first.
-        let is_of_type = if resource_type_matches(value, type_name, context) {
-            true
-        } else {
-            // Get type info for the value
-            let value_type_info = value.type_info();
-
-            // Enhanced type checking with namespace support and hierarchy
-            self.check_type_compatibility(value_type_info, type_name, context)
-                .await?
-        };
+        let model = context.model_provider().as_ref();
+        let is_of_type = TypeTarget::resolve(type_name, model)
+            .await
+            .is_some_and(|target| target.matches(value, model));
 
         Ok(EvaluationResult {
             value: Collection::single(FhirPathValue::boolean(is_of_type)),
@@ -213,63 +122,6 @@ impl AsOperatorEvaluator {
     pub fn create() -> Arc<dyn OperationEvaluator> {
         Arc::new(Self::new())
     }
-
-    /// Enhanced type compatibility checking with namespace support
-    async fn check_type_compatibility(
-        &self,
-        value_type: &crate::core::model_provider::TypeInfo,
-        target_type: &str,
-        context: &EvaluationContext,
-    ) -> Result<bool> {
-        // Handle namespace prefixes (System.Boolean, FHIR.Patient)
-        let (target_namespace, target_type_name) = if target_type.contains('.') {
-            let parts: Vec<&str> = target_type.split('.').collect();
-            (Some(parts[0]), parts[1])
-        } else {
-            (None, target_type)
-        };
-
-        // Check direct type match
-        if value_type.type_name == target_type_name {
-            return Ok(true);
-        }
-
-        // Use ModelProvider.of_type for schema-driven type checking
-        if context
-            .model_provider()
-            .of_type(value_type, target_type_name)
-            .is_some()
-        {
-            return Ok(true);
-        }
-
-        // Check namespace compatibility if specified
-        if let Some(target_ns) = target_namespace
-            && let Some(value_ns) = &value_type.namespace
-            && value_ns != target_ns
-        {
-            return Ok(false);
-        }
-
-        // Check inheritance hierarchy using ModelProvider
-        if let Some(value_name) = &value_type.name
-            && context
-                .model_provider()
-                .is_type_derived_from(value_name, target_type_name)
-        {
-            return Ok(true);
-        }
-
-        // Check type_name derivation as well
-        if context
-            .model_provider()
-            .is_type_derived_from(&value_type.type_name, target_type_name)
-        {
-            return Ok(true);
-        }
-
-        Ok(false)
-    }
 }
 
 #[async_trait]
@@ -303,8 +155,6 @@ impl OperationEvaluator for AsOperatorEvaluator {
             ));
         }
 
-        let value = left.first().unwrap();
-
         let type_name = if let Some(FhirPathValue::String(type_str, _, _)) = right.first() {
             type_str.as_str()
         } else {
@@ -314,49 +164,11 @@ impl OperationEvaluator for AsOperatorEvaluator {
             ));
         };
 
-        // Get type info for the value
-        let value_type_info = value.type_info();
-
-        // Enhanced type casting with proper type conversion. Resources reached via
-        // a polymorphic element carry a generic static TypeInfo, so also accept a
-        // match on the JSON `resourceType` (see `is` operator above).
-        if resource_type_matches(value, type_name, context)
-            || self
-                .check_type_compatibility(value_type_info, type_name, context)
-                .await?
-        {
-            // Get target type info from ModelProvider
-            let target_type_info = context
-                .model_provider()
-                .get_type(type_name)
-                .await
-                .map_err(|e| {
-                    crate::core::FhirPathError::evaluation_error(
-                        crate::core::error_code::FP0054,
-                        format!("ModelProvider error getting type '{type_name}': {e}"),
-                    )
-                })?
-                .map(Arc::new)
-                .unwrap_or_else(|| {
-                    Arc::new(crate::core::model_provider::TypeInfo {
-                        type_name: type_name.to_string(),
-                        singleton: Some(true),
-                        namespace: None,
-                        name: Some(type_name.to_string()),
-                        is_empty: Some(false),
-                    })
-                });
-
-            // Return the value with updated type info
-            let cast_value = value.with_type_info(target_type_info);
-            Ok(EvaluationResult {
-                value: Collection::single(cast_value),
-            })
-        } else {
-            Ok(EvaluationResult {
-                value: Collection::empty(),
-            })
-        }
+        let model = context.model_provider().as_ref();
+        let target = TypeTarget::require(type_name, model, crate::core::error_code::FP0055).await?;
+        Ok(EvaluationResult {
+            value: target.filter(left, model),
+        })
     }
 
     fn metadata(&self) -> &OperatorMetadata {

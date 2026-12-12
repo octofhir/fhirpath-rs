@@ -33,22 +33,11 @@ pub mod utils {
             .unwrap_or(type_name)
     }
 
-    fn contains_type_name(candidates: &[String], type_name: &str, case_insensitive: bool) -> bool {
-        let base = base_type_name(type_name);
-        candidates.iter().any(|candidate| {
-            if case_insensitive {
-                candidate.eq_ignore_ascii_case(type_name) || candidate.eq_ignore_ascii_case(base)
-            } else {
-                candidate == type_name || candidate == base
-            }
-        })
-    }
-
-    fn is_builtin_primitive_type(type_name: &str) -> bool {
-        let base = base_type_name(type_name);
+    fn system_type(name: &str) -> bool {
         matches!(
-            base,
-            "Boolean"
+            name,
+            "Any"
+                | "Boolean"
                 | "String"
                 | "Integer"
                 | "Long"
@@ -57,70 +46,51 @@ pub mod utils {
                 | "DateTime"
                 | "Time"
                 | "Quantity"
-                | "boolean"
-                | "string"
-                | "integer"
-                | "long"
-                | "decimal"
-                | "date"
-                | "dateTime"
-                | "time"
-                | "uri"
-                | "url"
-                | "canonical"
-                | "code"
-                | "id"
-                | "markdown"
-                | "oid"
-                | "uuid"
-                | "instant"
-                | "unsignedInt"
-                | "positiveInt"
-                | "base64Binary"
-                | "xhtml"
         )
     }
 
-    /// Check whether a type is known to the active model provider.
-    ///
-    /// The provider remains authoritative for FHIR resource and complex types. Built-in
-    /// FHIRPath/System primitive aliases are accepted so namespace-qualified primitive
-    /// expressions such as `System.String` and `FHIR.string` work with lightweight test
-    /// providers too.
+    /// FHIRPath §1.10.1: unqualified names resolve in the model before System.
+    /// Only a model type can satisfy a qualified FHIR name, even when a provider
+    /// also exposes a mapped System type under the same spelling.
+    pub(crate) async fn type_namespace(
+        provider: &dyn ModelProvider,
+        type_name: &str,
+    ) -> Option<&'static str> {
+        let name = match type_name.split_once('.') {
+            Some(("System", name)) => return system_type(name).then_some("System"),
+            Some(("FHIR", name)) if !name.contains('.') => name,
+            Some(_) => return None,
+            None => type_name,
+        };
+        if crate::typing::is_primitive_type(name) || name == "integer64" {
+            return Some("FHIR");
+        }
+        if let Ok(Some(info)) = provider.get_type(name).await
+            && info.namespace.as_deref() != Some("System")
+            && info.name.as_deref().is_none_or(|actual| actual == name)
+        {
+            return Some("FHIR");
+        }
+        // Lightweight model providers may expose type lists without get_type.
+        if system_type(name) && name != "Quantity" {
+            return (name == type_name).then_some("System");
+        }
+        let contains = |names: Vec<String>| names.iter().any(|candidate| candidate == name);
+        if provider.get_complex_types().await.is_ok_and(contains)
+            || provider.get_resource_types().await.is_ok_and(contains)
+            || provider.get_primitive_types().await.is_ok_and(contains)
+        {
+            return Some("FHIR");
+        }
+        (name == type_name && system_type(name)).then_some("System")
+    }
+
+    /// Check a case-sensitive, optionally namespace-qualified type specifier.
     pub async fn type_exists(
         model_provider: &(dyn ModelProvider + Send + Sync),
         type_name: &str,
     ) -> bool {
-        let base = base_type_name(type_name);
-
-        if let Ok(Some(_)) = model_provider.get_type(type_name).await {
-            return true;
-        }
-        if base != type_name
-            && let Ok(Some(_)) = model_provider.get_type(base).await
-        {
-            return true;
-        }
-
-        if let Ok(primitive_types) = model_provider.get_primitive_types().await
-            && contains_type_name(&primitive_types, type_name, true)
-        {
-            return true;
-        }
-
-        if let Ok(complex_types) = model_provider.get_complex_types().await
-            && contains_type_name(&complex_types, type_name, false)
-        {
-            return true;
-        }
-
-        if let Ok(resource_types) = model_provider.get_resource_types().await
-            && contains_type_name(&resource_types, type_name, false)
-        {
-            return true;
-        }
-
-        is_builtin_primitive_type(type_name)
+        type_namespace(model_provider, type_name).await.is_some()
     }
 
     /// Check whether a property exists on a type using the active model provider.
@@ -259,5 +229,18 @@ mod tests {
         assert!(utils::type_exists(&provider, "System.String").await);
         assert!(utils::type_exists(&provider, "FHIR.string").await);
         assert!(!utils::type_exists(&provider, "NotAResource").await);
+        assert!(!utils::type_exists(&provider, "System.Patient").await);
+        assert!(!utils::type_exists(&provider, "FHIR.String").await);
+        assert!(!utils::type_exists(&provider, "System.string").await);
+        assert!(!utils::type_exists(&provider, "unknown.string").await);
+        assert!(!utils::type_exists(&provider, "FHIR.STRING").await);
+        assert_eq!(
+            utils::type_namespace(&provider, "Quantity").await,
+            Some("FHIR")
+        );
+        assert_eq!(
+            utils::type_namespace(&provider, "System.Quantity").await,
+            Some("System")
+        );
     }
 }

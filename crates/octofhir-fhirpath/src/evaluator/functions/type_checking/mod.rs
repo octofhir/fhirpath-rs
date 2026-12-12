@@ -6,6 +6,7 @@ pub mod as_function;
 pub mod conforms_to_function;
 pub mod is_function;
 pub mod type_function;
+pub(crate) mod type_match;
 
 pub use as_function::AsFunctionEvaluator;
 pub use conforms_to_function::ConformsToFunctionEvaluator;

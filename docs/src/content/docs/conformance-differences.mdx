@@ -9,9 +9,9 @@ the document extensions. `just test-coverage` remains a separate curated gate.
 
 The [10 December 2026 snapshot](https://github.com/FHIR/fhir-test-cases/commit/bde5d07950c72143c025919be776c4b2938649f4)
 adds tests covering large exponents, quantity arithmetic, type names and result types.
-The result-type cases now pass. The generated R5 and R6 reports
-list each failure. The 51 stress cases per version run separately in bounded
-processes via `just test-official-stress`.
+The type-name and result-type cases now pass in both versions. The generated
+R5 and R6 reports list each failure. The 51 stress cases per version run
+separately in bounded processes via `just test-official-stress`.
 
 Seven previously investigated cases in each official snapshot disagree with
 the checked-in FHIRPath 3.x specification. They remain reported as failures.
@@ -30,6 +30,13 @@ HTTP terminology failures are real run errors, not automatically classified as
 snapshot differences; rerun with an available terminology service.
 
 ## Cast compatibility
+
+Type names are case sensitive. A model value such as `Patient.name.given.first()`
+has type `FHIR.string`, while a string literal is a `System.String`. Unqualified
+names resolve in the model first, so `Quantity` selects a FHIR quantity when
+that type is available. Use `System.Quantity` for a literal such as `4 'mg'`.
+A cast retains the original value. Use `'5'.toInteger()` to convert text to an
+integer, because `'5'.as(Integer)` returns an empty collection.
 
 For compatibility with existing FHIR invariants, method-form `as()` defaults to
 per-item filtering on collections. Call `EvaluationContext::enable_strict_type_casts()`

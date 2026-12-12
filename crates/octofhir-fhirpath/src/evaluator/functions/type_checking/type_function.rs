@@ -43,89 +43,6 @@ impl TypeFunctionEvaluator {
             },
         })
     }
-
-    fn get_type_info(&self, value: &FhirPathValue) -> (String, String) {
-        match value {
-            FhirPathValue::Boolean(_, type_info, _) => {
-                // Check if this is a FHIR primitive or System primitive
-                if type_info.namespace.as_deref() == Some("FHIR") {
-                    ("FHIR".to_string(), "boolean".to_string())
-                } else {
-                    ("System".to_string(), "Boolean".to_string())
-                }
-            }
-            FhirPathValue::Integer(_, type_info, _) => {
-                if type_info.namespace.as_deref() == Some("FHIR") {
-                    ("FHIR".to_string(), "integer".to_string())
-                } else if type_info.type_name == "Long" {
-                    ("System".to_string(), "Long".to_string())
-                } else {
-                    ("System".to_string(), "Integer".to_string())
-                }
-            }
-            FhirPathValue::Decimal(_, type_info, _) => {
-                if type_info.namespace.as_deref() == Some("FHIR") {
-                    ("FHIR".to_string(), "decimal".to_string())
-                } else {
-                    ("System".to_string(), "Decimal".to_string())
-                }
-            }
-            FhirPathValue::String(_, type_info, _) => {
-                if type_info.namespace.as_deref() == Some("FHIR") {
-                    // Use the actual FHIR type name (could be string, uri, uuid,
-                    // base64Binary, etc.); only its first letter is lower case.
-                    ("FHIR".to_string(), lower_first(&type_info.type_name))
-                } else {
-                    ("System".to_string(), "String".to_string())
-                }
-            }
-            FhirPathValue::Date(_, type_info, _) => {
-                if type_info.namespace.as_deref() == Some("FHIR") {
-                    ("FHIR".to_string(), "date".to_string())
-                } else {
-                    ("System".to_string(), "Date".to_string())
-                }
-            }
-            FhirPathValue::DateTime(_, type_info, _) => {
-                if type_info.namespace.as_deref() == Some("FHIR") {
-                    ("FHIR".to_string(), "dateTime".to_string())
-                } else {
-                    ("System".to_string(), "DateTime".to_string())
-                }
-            }
-            FhirPathValue::Time(_, type_info, _) => {
-                if type_info.namespace.as_deref() == Some("FHIR") {
-                    ("FHIR".to_string(), "time".to_string())
-                } else {
-                    ("System".to_string(), "Time".to_string())
-                }
-            }
-            // A Quantity read from a FHIR element is a FHIR.Quantity (or a profile of it, such
-            // as Age); a literal or computed one is a System.Quantity.
-            FhirPathValue::Quantity { type_info, .. }
-                if type_info.namespace.as_deref() == Some("FHIR") =>
-            {
-                let name = type_info.name.as_deref().unwrap_or(&type_info.type_name);
-                let name = if name.is_empty() || name == "Unknown" {
-                    "Quantity"
-                } else {
-                    name
-                };
-                ("FHIR".to_string(), name.to_string())
-            }
-            FhirPathValue::Quantity { .. } => ("System".to_string(), "Quantity".to_string()),
-            FhirPathValue::Resource(_, type_info, _) => {
-                let name = type_info
-                    .name
-                    .as_deref()
-                    .unwrap_or(&type_info.type_name)
-                    .to_string();
-                ("FHIR".to_string(), name)
-            }
-            FhirPathValue::Collection(_) => ("System".to_string(), "Collection".to_string()),
-            FhirPathValue::Empty => ("System".to_string(), "Empty".to_string()),
-        }
-    }
 }
 
 #[async_trait::async_trait]
@@ -149,7 +66,7 @@ impl PureFunctionEvaluator for TypeFunctionEvaluator {
         let mut results = Vec::new();
 
         for value in input {
-            let (namespace, name) = self.get_type_info(&value);
+            let (namespace, name) = super::type_match::runtime_type(&value);
 
             // Create a JSON object representing the type information
             let type_info = json!({
@@ -180,15 +97,5 @@ impl PureFunctionEvaluator for TypeFunctionEvaluator {
 
     fn metadata(&self) -> &FunctionMetadata {
         &self.metadata
-    }
-}
-
-/// `name` with its first letter in lower case: FHIR primitive type names are
-/// lowerCamelCase (`dateTime`, `base64Binary`).
-fn lower_first(name: &str) -> String {
-    let mut chars = name.chars();
-    match chars.next() {
-        Some(first) => first.to_lowercase().chain(chars).collect(),
-        None => String::new(),
     }
 }

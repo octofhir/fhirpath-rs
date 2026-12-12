@@ -1540,20 +1540,7 @@ impl Evaluator {
                 let Some(type_suffix) = property_name.strip_prefix(base_property) else {
                     continue;
                 };
-                if type_suffix.is_empty()
-                    || !type_suffix
-                        .chars()
-                        .next()
-                        .is_some_and(|first| first.is_uppercase())
-                {
-                    continue;
-                }
-                if !crate::core::model_provider::utils::type_exists(
-                    self.model_provider.as_ref(),
-                    type_suffix,
-                )
-                .await
-                {
+                if !self.is_choice_type_suffix(type_suffix).await {
                     continue;
                 }
 
@@ -2041,6 +2028,10 @@ impl Evaluator {
 
                 for element in arr.iter() {
                     let fhir_value = match element {
+                        // A contained resource's children are declared on its concrete type.
+                        FhirNode::Object(_) if element.get("resourceType").is_some() => {
+                            FhirPathValue::resource_from_node(element.clone())
+                        }
                         FhirNode::Object(_) => {
                             // Check if this is a Quantity type that should be converted to FhirPathValue::Quantity
                             if element_type_info.type_name == "Quantity"
@@ -2098,11 +2089,9 @@ impl Evaluator {
                     });
 
                 if property_value.is_object() && property_value.get("resourceType").is_some() {
-                    results.push(FhirPathValue::Resource(
-                        property_value.clone(),
-                        element_type_info.clone(),
-                        None,
-                    ));
+                    // Bundle.entry.resource is statically Resource. Preserve its concrete
+                    // type so subsequent navigation resolves against the correct schema.
+                    results.push(FhirPathValue::resource_from_node(property_value.clone()));
                 } else if property_value.is_object() {
                     // Check if this is a Quantity type that should be converted to FhirPathValue::Quantity
                     if element_type_info.type_name == "Quantity"
