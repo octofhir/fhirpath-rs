@@ -2679,6 +2679,7 @@ dependencies = [
  "papaya",
  "parking_lot 0.13.0",
  "pretty_assertions",
+ "quick-xml 0.42.0",
  "regex",
  "rstest",
  "rust_decimal",

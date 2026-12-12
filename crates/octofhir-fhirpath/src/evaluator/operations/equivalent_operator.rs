@@ -8,7 +8,9 @@ use rust_decimal::Decimal;
 use std::sync::Arc;
 
 use crate::core::model_provider::TypeInfo;
+use crate::core::node::FhirNode;
 use crate::core::{Collection, FhirPathType, FhirPathValue, Result, TypeSignature};
+use crate::evaluator::functions::type_checking::type_match::runtime_type;
 use crate::evaluator::operator_registry::{
     Associativity, EmptyPropagation, OperationEvaluator, OperatorMetadata, OperatorSignature,
 };
@@ -37,25 +39,6 @@ impl EquivalentOperatorEvaluator {
     /// Create an Arc-wrapped instance for registry registration
     pub fn create() -> Arc<dyn OperationEvaluator> {
         Arc::new(Self::new())
-    }
-
-    /// Get the decimal precision (number of digits after the decimal point)
-    /// Trailing zeroes are ignored in determining precision according to FHIRPath spec
-    fn get_decimal_precision(&self, decimal: &Decimal) -> u32 {
-        let decimal_str = decimal.to_string();
-        if let Some(dot_pos) = decimal_str.find('.') {
-            let fractional_part = &decimal_str[dot_pos + 1..];
-            // Remove trailing zeros to get actual precision
-            let trimmed = fractional_part.trim_end_matches('0');
-            trimmed.len() as u32
-        } else {
-            0
-        }
-    }
-
-    /// Round a decimal to the specified number of decimal places
-    fn round_decimal(&self, decimal: &Decimal, scale: u32) -> Decimal {
-        decimal.round_dp(scale)
     }
 
     /// Compare a FHIR Resource (quantity) with a FHIRPath quantity
@@ -104,63 +87,16 @@ impl EquivalentOperatorEvaluator {
             // Boolean equivalence
             (FhirPathValue::Boolean(l, _, _), FhirPathValue::Boolean(r, _, _)) => Some(l == r),
 
-            // String equivalence (case-insensitive and whitespace-normalized per FHIRPath spec)
-            (FhirPathValue::String(l, _, _), FhirPathValue::String(r, _, _)) => {
-                // Case-insensitive; every Unicode White_Space character counts as the same
-                // character, but runs of whitespace are not collapsed (FHIRPath §1.6.1.2.3).
-                let normalize = |s: &str| -> String {
-                    s.chars()
-                        .flat_map(|c| {
-                            if c.is_whitespace() {
-                                ' '.to_lowercase()
-                            } else {
-                                c.to_lowercase()
-                            }
-                        })
-                        .collect()
-                };
-                Some(normalize(l) == normalize(r))
+            (FhirPathValue::String(l, ..), FhirPathValue::String(r, ..)) => {
+                Some(text_equivalent(l, r))
             }
-
-            // Integer equivalence
-            (FhirPathValue::Integer(l, _, _), FhirPathValue::Integer(r, _, _)) => Some(l == r),
-
-            // Decimal equivalence
-            (FhirPathValue::Decimal(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
-                // According to FHIRPath spec: values must be equal, comparison is done on values
-                // rounded to the precision of the least precise operand
-                let left_precision = self.get_decimal_precision(l);
-                let right_precision = self.get_decimal_precision(r);
-                let min_precision = left_precision.min(right_precision);
-
-                let left_rounded = self.round_decimal(l, min_precision);
-                let right_rounded = self.round_decimal(r, min_precision);
-
-                Some(left_rounded == right_rounded)
+            (FhirPathValue::Integer(l, ..), FhirPathValue::Integer(r, ..)) => Some(l == r),
+            (FhirPathValue::Decimal(l, ..), FhirPathValue::Decimal(r, ..)) => {
+                Some(decimal_equivalent(*l, *r))
             }
-
-            // Integer vs Decimal comparison
-            (FhirPathValue::Integer(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
-                let left_decimal = Decimal::from(*l);
-                // Integer has precision 0, so compare rounded decimal to precision 0
-                let _right_precision = self.get_decimal_precision(r);
-                let min_precision = 0_u32;
-
-                let left_rounded = self.round_decimal(&left_decimal, min_precision);
-                let right_rounded = self.round_decimal(r, min_precision);
-
-                Some(left_rounded == right_rounded)
-            }
-            (FhirPathValue::Decimal(l, _, _), FhirPathValue::Integer(r, _, _)) => {
-                let right_decimal = Decimal::from(*r);
-                // Integer has precision 0, so compare rounded decimal to precision 0
-                let _left_precision = self.get_decimal_precision(l);
-                let min_precision = 0_u32;
-
-                let left_rounded = self.round_decimal(l, min_precision);
-                let right_rounded = self.round_decimal(&right_decimal, min_precision);
-
-                Some(left_rounded == right_rounded)
+            (FhirPathValue::Integer(i, ..), FhirPathValue::Decimal(d, ..))
+            | (FhirPathValue::Decimal(d, ..), FhirPathValue::Integer(i, ..)) => {
+                Some(decimal_equivalent(Decimal::from(*i), *d))
             }
 
             // Date equivalence (considering precision)
@@ -254,55 +190,11 @@ impl EquivalentOperatorEvaluator {
                 FhirPathValue::Resource(json, type_info, _),
             ) => self.compare_fhir_quantity_with_fhirpath_quantity(json, type_info, *lv, lu, lc),
 
-            // Collection equivalence (recursive)
             (FhirPathValue::Collection(l), FhirPathValue::Collection(r)) => {
-                if l.len() != r.len() {
-                    return Some(false);
-                }
-
-                // For equivalence, collections should be compared order-independently
-                // Check if each item in left collection has an equivalent in right collection
-                for l_item in l.iter() {
-                    let mut found_equivalent = false;
-                    for r_item in r.iter() {
-                        if let Some(true) = self.compare_values(l_item, r_item) {
-                            found_equivalent = true;
-                            break;
-                        }
-                    }
-                    if !found_equivalent {
-                        return Some(false);
-                    }
-                }
-
-                // Check if each item in right collection has an equivalent in left collection
-                for r_item in r.iter() {
-                    let mut found_equivalent = false;
-                    for l_item in l.iter() {
-                        if let Some(true) = self.compare_values(l_item, r_item) {
-                            found_equivalent = true;
-                            break;
-                        }
-                    }
-                    if !found_equivalent {
-                        return Some(false);
-                    }
-                }
-
-                Some(true)
+                Some(self.collections_equivalent(l, r))
             }
-
-            // Resource equivalence (compare JSON objects)
-            (
-                FhirPathValue::Resource(l_json, l_type, _),
-                FhirPathValue::Resource(r_json, r_type, _),
-            ) => {
-                // Resources are equivalent if they have the same type and the same JSON content
-                if l_type.type_name == r_type.type_name {
-                    Some(l_json == r_json)
-                } else {
-                    Some(false)
-                }
+            (FhirPathValue::Resource(a, ..), FhirPathValue::Resource(b, ..)) => {
+                Some(runtime_type(left) == runtime_type(right) && nodes_equivalent(a, b))
             }
 
             // Different types - for equivalence, this depends on the specific types
@@ -310,6 +202,114 @@ impl EquivalentOperatorEvaluator {
             _ => Some(false),
         }
     }
+
+    fn collections_equivalent(&self, left: &Collection, right: &Collection) -> bool {
+        equivalent_items(left.values(), right.values(), |a, b| {
+            self.compare_values(a, b) == Some(true)
+        })
+    }
+}
+
+// FHIRPath §1.6.1.2.3: each Unicode whitespace character counts as one
+// space. Compare streams so case folding never requires a copy of either string.
+fn text_equivalent(a: &str, b: &str) -> bool {
+    fn normalized(text: &str) -> impl Iterator<Item = char> + '_ {
+        text.chars()
+            .flat_map(|c| if c.is_whitespace() { ' ' } else { c }.to_lowercase())
+    }
+    a.eq_ignore_ascii_case(b) || normalized(a).eq(normalized(b))
+}
+
+fn decimal_equivalent(a: Decimal, b: Decimal) -> bool {
+    let precision = a.normalize().scale().min(b.normalize().scale());
+    a.round_dp(precision) == b.round_dp(precision)
+}
+
+// Traverse the shared JSON nodes directly. Field names and resource types
+// remain case sensitive. Primitive child values use the same rules as roots.
+fn nodes_equivalent(a: &FhirNode, b: &FhirNode) -> bool {
+    use FhirNode::*;
+    match (a, b) {
+        (Object(left), Object(right)) => {
+            Arc::ptr_eq(left, right)
+                || (left.len() == right.len()
+                    && left.iter().all(|(key, child)| {
+                        b.get(key).is_some_and(|other| {
+                            if key.as_ref() == "resourceType" {
+                                child == other
+                            } else {
+                                nodes_equivalent(child, other)
+                            }
+                        })
+                    }))
+        }
+        (Array(left), Array(right)) => {
+            Arc::ptr_eq(left, right) || equivalent_items(left, right, nodes_equivalent)
+        }
+        (Str(left), Str(right)) => text_equivalent(left, right),
+        (Number(_) | Decimal(..), Number(_) | Decimal(..)) => {
+            match (a.as_decimal(), b.as_decimal()) {
+                (Some(l), Some(r)) => decimal_equivalent(l, r),
+                _ => a == b,
+            }
+        }
+        _ => a == b,
+    }
+}
+
+/// Match items one-to-one, ignoring order but respecting multiplicity. Decimal
+/// equivalence can be non-transitive (1 matches both 1.2 and 1.3). If a direct
+/// match would block another item, use an augmenting path to reassign pairs.
+/// Already aligned collections and singletons allocate nothing.
+fn equivalent_items<T>(left: &[T], right: &[T], matches: impl Fn(&T, &T) -> bool) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let Some(first) = left.iter().zip(right).position(|(a, b)| !matches(a, b)) else {
+        return true;
+    };
+    let n = left.len();
+    if n == 1 {
+        return false;
+    }
+    let mut owner: Vec<Option<usize>> = (0..n).map(|i| (i < first).then_some(i)).collect();
+    let mut left_slot = owner.clone();
+    let mut previous = vec![None; n];
+    let mut queue = Vec::with_capacity(n);
+    for start in first..n {
+        previous.fill(None);
+        queue.clear();
+        queue.push(start);
+        let mut head = 0;
+        'search: loop {
+            let Some(&i) = queue.get(head) else {
+                return false;
+            };
+            head += 1;
+            for j in 0..n {
+                if previous[j].is_some() || !matches(&left[i], &right[j]) {
+                    continue;
+                }
+                previous[j] = Some(i);
+                if let Some(next) = owner[j] {
+                    queue.push(next);
+                    continue;
+                }
+                // Walk from the free right-hand item back to the new left item.
+                let mut slot = j;
+                loop {
+                    let item = previous[slot].expect("visited right-hand item");
+                    let old = left_slot[item].replace(slot);
+                    owner[slot] = Some(item);
+                    let Some(old) = old else {
+                        break 'search;
+                    };
+                    slot = old;
+                }
+            }
+        }
+    }
+    true
 }
 
 #[async_trait]
@@ -335,67 +335,11 @@ impl OperationEvaluator for EquivalentOperatorEvaluator {
         left: Collection,
         right: Collection,
     ) -> Result<EvaluationResult> {
-        // Equivalence has different empty handling than equality:
-        // - If both are empty, result is true
-        // - If one is empty and other is not, result is false
-        // - If both are non-empty, compare values
-
-        match (left.is_empty(), right.is_empty()) {
-            (true, true) => Ok(EvaluationResult {
-                value: Collection::single(FhirPathValue::boolean(true)),
-            }),
-            (true, false) | (false, true) => Ok(EvaluationResult {
-                value: Collection::single(FhirPathValue::boolean(false)),
-            }),
-            (false, false) => {
-                // Both sides have values, compare them
-                // For collections, we need to compare all elements, not just the first
-                if left.len() != right.len() {
-                    // Different collection sizes are not equivalent
-                    return Ok(EvaluationResult {
-                        value: Collection::single(FhirPathValue::boolean(false)),
-                    });
-                }
-
-                // For equivalence, collections should be compared order-independently
-                // Check if each item in left collection has an equivalent in right collection
-                for left_val in left.iter() {
-                    let mut found_equivalent = false;
-                    for right_val in right.iter() {
-                        if let Some(true) = self.compare_values(left_val, right_val) {
-                            found_equivalent = true;
-                            break;
-                        }
-                    }
-                    if !found_equivalent {
-                        return Ok(EvaluationResult {
-                            value: Collection::single(FhirPathValue::boolean(false)),
-                        });
-                    }
-                }
-
-                // Check if each item in right collection has an equivalent in left collection
-                for right_val in right.iter() {
-                    let mut found_equivalent = false;
-                    for left_val in left.iter() {
-                        if let Some(true) = self.compare_values(left_val, right_val) {
-                            found_equivalent = true;
-                            break;
-                        }
-                    }
-                    if !found_equivalent {
-                        return Ok(EvaluationResult {
-                            value: Collection::single(FhirPathValue::boolean(false)),
-                        });
-                    }
-                }
-
-                // All elements have equivalents
-                Ok(EvaluationResult {
-                    value: Collection::single(FhirPathValue::boolean(true)),
-                })
-            }
-        }
+        Ok(EvaluationResult {
+            value: Collection::single(FhirPathValue::boolean(
+                self.collections_equivalent(&left, &right),
+            )),
+        })
     }
 
     fn metadata(&self) -> &OperatorMetadata {

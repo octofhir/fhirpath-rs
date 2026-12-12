@@ -139,138 +139,83 @@ fn is_allowed(name: &str, allowed: &[&str]) -> bool {
             && allowed.binary_search(&name.to_lowercase().as_str()).is_ok())
 }
 
-/// Basic XHTML validation against FHIR narrative rules.
-/// Checks for allowed tags and attributes using simple string scanning.
+/// XHTML paragraphs accept inline content, including in nested spans and links.
+const INLINE_TAGS: &[&str] = &[
+    "a", "abbr", "acronym", "b", "big", "br", "cite", "code", "dfn", "em", "i", "img", "kbd", "q",
+    "samp", "small", "span", "strong", "sub", "sup", "tt", "var",
+];
+
+/// Read the fragment once, borrowing names from the input. The reader checks
+/// matching end tags. FHIR narratives additionally require one outer div.
 fn validate_xhtml(xhtml: &str, require_root_div: bool) -> bool {
-    let input = xhtml.trim();
-    if input.is_empty() {
-        return true;
-    }
-
-    // A narrative (`xhtml` element) must start with <div xmlns="http://www.w3.org/1999/xhtml">
-    // (or just <div); a plain string is checked as an HTML fragment.
-    if require_root_div && !input.starts_with("<div") {
-        return false;
-    }
-
-    // Simple tag scanner: find all <tagname and </tagname> patterns
-    let mut pos = 0;
-    let bytes = input.as_bytes();
-    while let Some(offset) = input[pos..].find('<') {
-        pos += offset;
-        // Skip comments
-        if input[pos..].starts_with("<!--") {
-            if let Some(end) = input[pos..].find("-->") {
-                pos += end + 3;
-                continue;
-            }
-            return false; // Unclosed comment
-        }
-
-        // Skip processing instructions
-        if input[pos..].starts_with("<?") {
-            if let Some(end) = input[pos..].find("?>") {
-                pos += end + 2;
-                continue;
-            }
+    use quick_xml::{Reader, events::Event};
+    let mut reader = Reader::from_str(xhtml.trim());
+    reader.config_mut().check_comments = true;
+    let mut depth = 0usize;
+    let mut in_paragraph = false;
+    let mut saw_root = false;
+    loop {
+        let Ok(event) = reader.read_event() else {
             return false;
-        }
-
-        // Skip closing tags (we trust structure if tags are allowed)
-        let is_closing = pos + 1 < bytes.len() && bytes[pos + 1] == b'/';
-        let tag_start = if is_closing { pos + 2 } else { pos + 1 };
-
-        // Extract tag name
-        let mut tag_end = tag_start;
-        while tag_end < bytes.len()
-            && bytes[tag_end] != b' '
-            && bytes[tag_end] != b'>'
-            && bytes[tag_end] != b'/'
-        {
-            tag_end += 1;
-        }
-
-        if tag_end > tag_start {
-            let tag_name = &input[tag_start..tag_end];
-            if !is_allowed(tag_name, ALLOWED_TAGS) {
-                return false;
-            }
-
-            // If not a closing tag, check attributes
-            if !is_closing {
-                let mut attr_pos = tag_end;
-                while attr_pos < bytes.len() && bytes[attr_pos] != b'>' {
-                    // Skip whitespace
-                    while attr_pos < bytes.len()
-                        && (bytes[attr_pos] == b' '
-                            || bytes[attr_pos] == b'\n'
-                            || bytes[attr_pos] == b'\r'
-                            || bytes[attr_pos] == b'\t')
+        };
+        match &event {
+            Event::Start(tag) | Event::Empty(tag) => {
+                let name = tag.name().0;
+                if require_root_div && depth == 0 && (saw_root || name != "div") {
+                    return false;
+                }
+                saw_root = true;
+                if !is_allowed(
+                    name,
+                    if in_paragraph {
+                        INLINE_TAGS
+                    } else {
+                        ALLOWED_TAGS
+                    },
+                ) {
+                    return false;
+                }
+                for attribute in tag.attributes() {
+                    let Ok(attribute) = attribute else {
+                        return false;
+                    };
+                    let key = attribute.key.0;
+                    if !is_allowed(key, ALLOWED_ATTRS) {
+                        return false;
+                    }
+                    if key == "xmlns" && attribute.value.as_ref() != "http://www.w3.org/1999/xhtml"
                     {
-                        attr_pos += 1;
-                    }
-
-                    if attr_pos >= bytes.len() || bytes[attr_pos] == b'>' || bytes[attr_pos] == b'/'
-                    {
-                        break;
-                    }
-
-                    // Extract attribute name
-                    let attr_start = attr_pos;
-                    while attr_pos < bytes.len()
-                        && bytes[attr_pos] != b'='
-                        && bytes[attr_pos] != b' '
-                        && bytes[attr_pos] != b'>'
-                        && bytes[attr_pos] != b'/'
-                    {
-                        attr_pos += 1;
-                    }
-
-                    if attr_pos > attr_start {
-                        let attr_name = &input[attr_start..attr_pos];
-                        if !is_allowed(attr_name, ALLOWED_ATTRS) {
-                            return false;
-                        }
-                    }
-
-                    // Skip the attribute value
-                    if attr_pos < bytes.len() && bytes[attr_pos] == b'=' {
-                        attr_pos += 1;
-                        // Skip whitespace
-                        while attr_pos < bytes.len() && bytes[attr_pos] == b' ' {
-                            attr_pos += 1;
-                        }
-                        if attr_pos < bytes.len() {
-                            if bytes[attr_pos] == b'"' {
-                                attr_pos += 1;
-                                while attr_pos < bytes.len() && bytes[attr_pos] != b'"' {
-                                    attr_pos += 1;
-                                }
-                                if attr_pos < bytes.len() {
-                                    attr_pos += 1;
-                                }
-                            } else if bytes[attr_pos] == b'\'' {
-                                attr_pos += 1;
-                                while attr_pos < bytes.len() && bytes[attr_pos] != b'\'' {
-                                    attr_pos += 1;
-                                }
-                                if attr_pos < bytes.len() {
-                                    attr_pos += 1;
-                                }
-                            }
-                        }
+                        return false;
                     }
                 }
+                if matches!(event, Event::Start(_)) {
+                    depth += 1;
+                    in_paragraph |= name.eq_ignore_ascii_case("p");
+                }
             }
+            Event::End(tag) => {
+                let Some(next) = depth.checked_sub(1) else {
+                    return false;
+                };
+                depth = next;
+                if tag.name().as_ref().eq_ignore_ascii_case("p") {
+                    in_paragraph = false;
+                }
+            }
+            Event::Comment(_) => (),
+            Event::Text(text) if require_root_div && depth == 0 => {
+                if !text.trim_ascii().is_empty() {
+                    return false;
+                }
+            }
+            Event::CData(_) | Event::GeneralRef(_) if require_root_div && depth == 0 => {
+                return false;
+            }
+            Event::DocType(_) | Event::Decl(_) | Event::PI(_) => return false,
+            Event::Eof => return depth == 0 && (!require_root_div || saw_root),
+            _ => (),
         }
-
-        let Some(end) = input[pos..].find('>') else {
-            break;
-        };
-        pos += end + 1;
     }
-
-    true
 }
 
 #[async_trait::async_trait]
@@ -344,7 +289,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn scanner_preserves_allowed_names_and_skips_text() {
+    fn reader_preserves_allowed_names_and_skips_text() {
+        assert!(INLINE_TAGS.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(INLINE_TAGS.iter().all(|tag| ALLOWED_TAGS.contains(tag)));
         assert!(ALLOWED_TAGS.windows(2).all(|pair| pair[0] < pair[1]));
         assert!(ALLOWED_ATTRS.windows(2).all(|pair| pair[0] < pair[1]));
         assert!(validate_xhtml(
@@ -357,5 +304,41 @@ mod tests {
             true
         ));
         assert!(!validate_xhtml("<div>text<!-- unclosed", true));
+    }
+
+    #[test]
+    fn paragraphs_allow_only_inline_descendants() {
+        for fragment in [
+            "<p>text <b>bold</b> <a href='urn:link'>link</a> <br/></p>",
+            "<p title='x > y'>a &amp; b</p><table><tr><td>ok</td></tr></table>",
+            "<p/><p><span><!-- <div/> --><i>ok</i></span></p>",
+        ] {
+            assert!(validate_xhtml(fragment, false), "{fragment}");
+        }
+        for fragment in [
+            "<p>outer<p>nested</p></p>",
+            "<p><span><table/></span></p>",
+            "<p><DIV/></p>",
+            "<p><a href='urn:link'><ul/></a></p>",
+            "<p><span></p></span>",
+            "<p title='broken>",
+            "<p title=oops>broken</p>",
+            "<p>unclosed",
+        ] {
+            assert!(!validate_xhtml(fragment, false), "{fragment}");
+        }
+    }
+
+    #[test]
+    fn narratives_have_one_div_root_but_plain_strings_can_be_fragments() {
+        for fragment in ["<b>first</b> <i>second</i>", "<div/><div/>", "<div/>extra"] {
+            assert!(validate_xhtml(fragment, false));
+            assert!(!validate_xhtml(fragment, true));
+        }
+        assert!(!validate_xhtml("<div xmlns='urn:unrelated'/>", true));
+        assert!(validate_xhtml(
+            "<div xmlns='http://www.w3.org/1999/xhtml'><p>ok</p></div>",
+            true
+        ));
     }
 }

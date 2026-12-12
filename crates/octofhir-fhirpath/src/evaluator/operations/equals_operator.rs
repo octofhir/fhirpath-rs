@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::core::temporal::{PrecisionDate, PrecisionDateTime, PrecisionTime, TemporalPrecision};
 use crate::core::{Collection, FhirPathType, FhirPathValue, Result, TypeSignature};
+use crate::evaluator::functions::type_checking::type_match::runtime_type;
 use crate::evaluator::operator_registry::{
     Associativity, EmptyPropagation, OperationEvaluator, OperatorMetadata, OperatorSignature,
 };
@@ -275,11 +276,11 @@ impl EqualsOperatorEvaluator {
                 Some(false)
             }
 
-            // Resource equality - compare JSON content and type
-            (
-                FhirPathValue::Resource(json1, type1, _),
-                FhirPathValue::Resource(json2, type2, _),
-            ) => Some(type1 == type2 && json1 == json2),
+            // The same resource may be reached through its type selector or
+            // through %resource. Static mapping and cardinality are not data.
+            (FhirPathValue::Resource(a, ..), FhirPathValue::Resource(b, ..)) => {
+                Some(runtime_type(left) == runtime_type(right) && a == b)
+            }
 
             // Different types are not equal
             _ => Some(false),

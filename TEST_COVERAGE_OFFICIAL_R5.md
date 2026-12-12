@@ -15,18 +15,19 @@ Translation against the [HL7 R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/c
 |--------|-------|------------|
 | **Total Test Suites** | 118 | 100% |
 | **Total Individual Tests** | 1925 | 100% |
-| **Passing Tests** | 1801 | 93.6% |
-| **Failing Tests** | 40 | 2.1% |
+| **Passing Tests** | 1805 | 93.8% |
+| **Failing Tests** | 36 | 1.9% |
 | **Error Tests** | 33 | 1.7% |
 | **Skipped Tests** | 51 | 2.6% |
 
 ## Test Results by Suite
 
-Of 1874 executed tests, 1801 passed (96.1%). The full-suite rate above includes skipped tests in the denominator. See the [isolated stress results](test-cases/official/STRESS.md) for the separately run `hacker` group.
+Of 1874 executed tests, 1805 passed (96.3%). The full-suite rate above includes skipped tests in the denominator. See the [isolated stress results](test-cases/official/STRESS.md) for the separately run `hacker` group.
 
-### 🟡 OFFICIAL-R5 (93.6% - 1801/1925 tests)
+### 🟡 OFFICIAL-R5 (93.8% - 1805/1925 tests)
 
 - **Comparable.json** - 100.0% (3/3 tests) (Complete)
+- **HTMLChecks.json** - 100.0% (7/7 tests) (Complete)
 - **Precision.json** - 100.0% (6/6 tests) (Complete)
 - **TerminologyTests.json** - 100.0% (3/3 tests) (Complete)
 - **cdaTests.json** - 100.0% (3/3 tests) (Complete)
@@ -52,6 +53,7 @@ Of 1874 executed tests, 1801 passed (96.1%). The full-suite rate above includes 
 - **testCeiling.json** - 100.0% (4/4 tests) (Complete)
 - **testCollectionBoolean.json** - 100.0% (6/6 tests) (Complete)
 - **testCombine--.json** - 100.0% (3/3 tests) (Complete)
+- **testComplexEquality.json** - 100.0% (49/49 tests) (Complete)
 - **testConcatenate.json** - 100.0% (5/5 tests) (Complete)
 - **testConformsTo.json** - 100.0% (3/3 tests) (Complete)
 - **testContainsCollection.json** - 100.0% (9/9 tests) (Complete)
@@ -134,13 +136,11 @@ Of 1874 executed tests, 1801 passed (96.1%). The full-suite rate above includes 
 - **testTypes.json** - 99.3% (134/135 tests) (Partial)
 - **LowBoundary.json** - 97.3% (36/37 tests) (Partial)
 - **HighBoundary.json** - 97.0% (32/33 tests) (Partial)
-- **testComplexEquality.json** - 95.9% (47/49 tests) (Partial)
 - **testDistinct.json** - 94.4% (34/36 tests) (Partial)
 - **testLessThan.json** - 94.4% (34/36 tests) (Partial)
 - **testGreaterThan.json** - 93.9% (31/33 tests) (Partial)
 - **testLessOrEqual.json** - 93.9% (31/33 tests) (Partial)
 - **testQuantityArithmetic.json** - 82.3% (79/96 tests) (Partial)
-- **HTMLChecks.json** - 71.4% (5/7 tests) (Partial)
 - **testSystemQuantity.json** - 70.4% (19/27 tests) (Partial)
 - **hacker.json** - 0.0% (0/51 tests) (51 skipped, 0 errors)
 - **testLargeExponents.json** - 0.0% (0/33 tests) (⚠️ 33 errors)
@@ -150,6 +150,7 @@ Of 1874 executed tests, 1801 passed (96.1%). The full-suite rate above includes 
 ### ✅ Fully Passing (100%)
 
 - **Comparable.json** - 3/3 tests (official-r5)
+- **HTMLChecks.json** - 7/7 tests (official-r5)
 - **Precision.json** - 6/6 tests (official-r5)
 - **TerminologyTests.json** - 3/3 tests (official-r5)
 - **cdaTests.json** - 3/3 tests (official-r5)
@@ -175,6 +176,7 @@ Of 1874 executed tests, 1801 passed (96.1%). The full-suite rate above includes 
 - **testCeiling.json** - 4/4 tests (official-r5)
 - **testCollectionBoolean.json** - 6/6 tests (official-r5)
 - **testCombine--.json** - 3/3 tests (official-r5)
+- **testComplexEquality.json** - 49/49 tests (official-r5)
 - **testConcatenate.json** - 5/5 tests (official-r5)
 - **testConformsTo.json** - 3/3 tests (official-r5)
 - **testContainsCollection.json** - 9/9 tests (official-r5)
@@ -260,13 +262,11 @@ Of 1874 executed tests, 1801 passed (96.1%). The full-suite rate above includes 
 - **testTypes.json** - 99.3% (134/135 tests) (official-r5)
 - **LowBoundary.json** - 97.3% (36/37 tests) (official-r5)
 - **HighBoundary.json** - 97.0% (32/33 tests) (official-r5)
-- **testComplexEquality.json** - 95.9% (47/49 tests) (official-r5)
 - **testDistinct.json** - 94.4% (34/36 tests) (official-r5)
 - **testLessThan.json** - 94.4% (34/36 tests) (official-r5)
 - **testGreaterThan.json** - 93.9% (31/33 tests) (official-r5)
 - **testLessOrEqual.json** - 93.9% (31/33 tests) (official-r5)
 - **testQuantityArithmetic.json** - 82.3% (79/96 tests) (official-r5)
-- **HTMLChecks.json** - 71.4% (5/7 tests) (official-r5)
 - **testSystemQuantity.json** - 70.4% (19/27 tests) (official-r5)
 
 ### 🟠 Partially Implemented (30-70%)
@@ -284,12 +284,8 @@ Actual failures stay counted above; classifications do not turn them into passes
 
 | Case | Cause | Explanation | Reference |
 |---|---|---|---|
-| HTMLChecks/htmlTest06 | unclassified | Needs investigation | — |
-| HTMLChecks/htmlTest07 | unclassified | Needs investigation | — |
 | HighBoundary/HighBoundaryDateMonth | test | The input is Date and FHIRPath 3.x boundaries preserve the input type. The snapshot expects dateTime for a year-month Date. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#lowboundaryprecision-integer-decimal-quantity-date-datetime-time) |
 | LowBoundary/LowBoundaryDateMonth | test | The input is Date and FHIRPath 3.x boundaries preserve the input type. The snapshot expects dateTime for a year-month Date. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#lowboundaryprecision-integer-decimal-quantity-date-datetime-time) |
-| testComplexEquality/testComplexEquality26 | unclassified | Needs investigation | — |
-| testComplexEquality/testComplexEquality45 | unclassified | Needs investigation | — |
 | testDistinct/testDistinct29 | test | FHIRPath 3.x says false and empty equality both mean distinct items. These tests expect empty for dates of different precisions. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#distinct--collection) |
 | testDistinct/testDistinct36 | test | FHIRPath 3.x says false and empty equality both mean distinct items. These tests expect empty for dates of different precisions. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#distinct--collection) |
 | testGreaterThan/testGreaterThan29 | test | FHIRPath 3.x defines calendar-to-calendar conversion factors. The snapshot expects empty for these comparisons between calendar units. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#comparison) |
@@ -360,14 +356,14 @@ Actual failures stay counted above; classifications do not turn them into passes
 
 ## Summary
 
-The engine passed **93.6% of the cases in this report**, including any skipped cases in the denominator.
+The engine passed **93.8% of the cases in this report**, including any skipped cases in the denominator.
 
 ### Key Statistics
 - **Test Suites**: 118
 - **Total Tests**: 1925
-- **Pass Rate**: 93.6%
+- **Pass Rate**: 93.8%
 
 ---
 
-*Report generated on: 2026-12-12 21:11:03*
+*Report generated on: 2026-12-12 21:15:17*
 *Command: `just test-official-r5` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --official r5`*
