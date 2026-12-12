@@ -132,3 +132,59 @@ async fn object_property_order_does_not_change_equality_or_distinctness() {
         Some(1)
     );
 }
+
+#[test]
+fn source_strings_containers_and_keys_follow_serde_json() {
+    for source in [
+        r#"  {"a": 1, "b" : [true, null, false, {}, []], "a": 2}  "#,
+        r#"{"name":"Dvořák","quoted\"key":"text: [1, null, {}]","escaped":"\\\"\n\t\r"}"#,
+        r#"[{"unicode\u0020key":"\ud83d\ude03"}, "привет", "\u0000", ""]"#,
+        r#"{"int": -9223372036854775808, "unsigned":18446744073709551615}"#,
+        " \n [null, \t true, \r\n false, [ ], { }] ",
+        "true",
+        r#""top-level string""#,
+    ] {
+        let value: serde_json::Value = serde_json::from_str(source).unwrap();
+        let node = FhirNode::parse_json(source).unwrap();
+        assert_eq!(node.to_json(), value, "{source}");
+    }
+    let node = FhirNode::parse_json(r#"{"v":1.50e-3, "other":0.0200, "v":2.500E+2}"#).unwrap();
+    assert_eq!(
+        serde_json::to_string(&node).unwrap(),
+        r#"{"v":2.500E+2,"other":0.0200}"#
+    );
+}
+
+#[test]
+fn invalid_input_and_depth_are_rejected_without_losing_numeric_precision() {
+    for source in [
+        "",
+        "null true",
+        "01",
+        "-.1",
+        "[1 2]",
+        "[1e]",
+        "{bad}",
+        r#"{"missing colon" 1}"#,
+        r#"{"x":true,}"#,
+        r#"["\udc00"]"#,
+        r#"{"\ud800":true}"#,
+        "\"line\nbreak\"",
+        r#"[{"v":1e999999999}]"#,
+        r#"[{"v":1e-999999999}]"#,
+    ] {
+        assert!(FhirNode::parse_json(source).is_err(), "{source}");
+    }
+    let nested = |depth| format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+    assert!(FhirNode::parse_json(&nested(128)).is_ok());
+    assert!(FhirNode::parse_json(&nested(129)).is_err());
+}
+
+#[test]
+fn repeated_field_names_share_storage_in_a_prepared_array() {
+    let input = FhirNode::parse_json(r#"[{"code":"a"},{"code":"b"},{"code":"c"}]"#).unwrap();
+    let rows = input.as_array().unwrap();
+    let key = |index: usize| &rows[index].as_object().unwrap()[0].0;
+    assert!(Arc::ptr_eq(key(1), key(2)));
+    assert_eq!(rows[2].get("code").unwrap().as_str(), Some("c"));
+}

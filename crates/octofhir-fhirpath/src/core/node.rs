@@ -16,6 +16,8 @@
 //! `as_array`, `as_object`, `is_object`, …) so call sites migrate with minimal
 //! churn.
 
+mod input;
+
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use serde_json::Value as JsonValue;
 use std::sync::Arc;
@@ -65,52 +67,7 @@ impl FhirNode {
     /// Use this at the input boundary: digits already discarded by parsing into
     /// `serde_json::Value` cannot be reconstructed by [`Self::from_json`].
     pub fn parse_json(input: &str) -> serde_json::Result<Self> {
-        use serde_json::value::RawValue;
-        fn read(raw: &RawValue, depth: usize) -> serde_json::Result<FhirNode> {
-            use serde::de::Error;
-            if depth > 128 {
-                return Err(serde_json::Error::custom("JSON nesting exceeds 128"));
-            }
-            let text = raw.get();
-            Ok(match text.as_bytes().first() {
-                Some(b'{') => {
-                    let fields: indexmap::IndexMap<String, &RawValue> = serde_json::from_str(text)?;
-                    FhirNode::Object(
-                        fields
-                            .into_iter()
-                            .map(|(k, v)| Ok((Arc::from(k), read(v, depth + 1)?)))
-                            .collect::<serde_json::Result<_>>()?,
-                    )
-                }
-                Some(b'[') => {
-                    let values: Vec<&RawValue> = serde_json::from_str(text)?;
-                    FhirNode::Array(
-                        values
-                            .into_iter()
-                            .map(|v| read(v, depth + 1))
-                            .collect::<serde_json::Result<_>>()?,
-                    )
-                }
-                Some(b'-' | b'0'..=b'9') => {
-                    if !text.contains(['.', 'e', 'E']) {
-                        if let Ok(value) = text.parse::<i64>() {
-                            return Ok(FhirNode::Number(value.into()));
-                        }
-                        if let Ok(value) = text.parse::<u64>() {
-                            return Ok(FhirNode::Number(value.into()));
-                        }
-                    }
-                    let decimal =
-                        crate::core::value::utils::decimal_from_text(text).ok_or_else(|| {
-                            serde_json::Error::custom("JSON decimal exceeds supported precision")
-                        })?;
-                    FhirNode::Decimal(decimal, Arc::from(text))
-                }
-                _ => FhirNode::from_json(&serde_json::from_str(text)?),
-            })
-        }
-        let raw: &RawValue = serde_json::from_str(input)?;
-        read(raw, 0)
+        input::parse(input)
     }
 
     /// Navigate a JSON Pointer without materializing subtrees.
