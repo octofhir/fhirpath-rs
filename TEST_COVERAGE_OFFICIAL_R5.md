@@ -412,5 +412,5 @@ The engine passed **91.3% of the cases in this report**, including any skipped c
 
 ---
 
-*Report generated on: 2026-12-12 20:43:39*
+*Report generated on: 2026-12-12 20:48:22*
 *Command: `just test-official-r5` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --official r5`*

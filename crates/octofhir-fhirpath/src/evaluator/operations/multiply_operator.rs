@@ -55,17 +55,17 @@ impl MultiplyOperatorEvaluator {
 
             // Decimal multiplication
             (FhirPathValue::Decimal(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
-                Some(FhirPathValue::decimal(*l * *r))
+                Some(FhirPathValue::decimal(l.checked_mul(*r)?))
             }
 
             // Integer * Decimal = Decimal
             (FhirPathValue::Integer(l, _, _), FhirPathValue::Decimal(r, _, _)) => {
                 let left_decimal = Decimal::from(*l);
-                Some(FhirPathValue::decimal(left_decimal * *r))
+                Some(FhirPathValue::decimal(left_decimal.checked_mul(*r)?))
             }
             (FhirPathValue::Decimal(l, _, _), FhirPathValue::Integer(r, _, _)) => {
                 let right_decimal = Decimal::from(*r);
-                Some(FhirPathValue::decimal(*l * right_decimal))
+                Some(FhirPathValue::decimal(l.checked_mul(right_decimal)?))
             }
 
             // Quantity * Scalar = Quantity
@@ -81,7 +81,7 @@ impl MultiplyOperatorEvaluator {
             ) => {
                 let right_decimal = Decimal::from(*r);
                 Some(FhirPathValue::quantity_with_components(
-                    *lv * right_decimal,
+                    lv.checked_mul(right_decimal)?,
                     lu.clone(),
                     lc.clone(),
                     ls.clone(),
@@ -97,7 +97,7 @@ impl MultiplyOperatorEvaluator {
                 },
                 FhirPathValue::Decimal(r, _, _),
             ) => Some(FhirPathValue::quantity_with_components(
-                *lv * *r,
+                lv.checked_mul(*r)?,
                 lu.clone(),
                 lc.clone(),
                 ls.clone(),
@@ -114,7 +114,7 @@ impl MultiplyOperatorEvaluator {
             ) => {
                 let left_decimal = Decimal::from(*l);
                 Some(FhirPathValue::quantity_with_components(
-                    left_decimal * *rv,
+                    left_decimal.checked_mul(*rv)?,
                     ru.clone(),
                     rc.clone(),
                     rs.clone(),
@@ -130,7 +130,7 @@ impl MultiplyOperatorEvaluator {
                     ..
                 },
             ) => Some(FhirPathValue::quantity_with_components(
-                *l * *rv,
+                l.checked_mul(*rv)?,
                 ru.clone(),
                 rc.clone(),
                 rs.clone(),

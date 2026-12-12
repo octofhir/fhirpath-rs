@@ -8,26 +8,29 @@ the ordinary test runner disagreed with the recorded expectation, even
 where HL7 also allows a different resource limit. These results are
 separate from the standard conformance run.
 
+After the overflow fix, only `testHackerNumberDateAddSeconds`,
+`testHackerNumberTimeAdd` and `testHackerNumberDecimalSquare` were rerun
+for both versions with the same limits. The other rows retain their results
+from the full run at [b4fb720](https://github.com/octofhir/fhirpath-rs/commit/b4fb720de35afcea6e3a1c8f418ce3995bde4220).
+
 ## R5 (51 cases)
 
 Source `fhir-test-cases r5/fhirpath/tests-fhir-r5.xml @ bde5d07950c72143c025919be776c4b2938649f4`
 
-- abnormal exit 101 — 3
 - error — 3
 - heap limit — 22
 - mismatch — 2
-- passed — 16
+- passed — 19
 - timeout — 5
 
 ## R6 (51 cases)
 
 Source `fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919be776c4b2938649f4`
 
-- abnormal exit 101 — 3
 - error — 3
 - heap limit — 21
 - mismatch — 4
-- passed — 16
+- passed — 19
 - timeout — 4
 
 ## Individual results
@@ -75,13 +78,13 @@ Source `fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919b
 | `testHackerNumberRound` | error | error |
 | `testHackerNumberBoundary` | passed | passed |
 | `testHackerNumberDateAdd` | passed | passed |
-| `testHackerNumberDateAddSeconds` | abnormal exit 101 | abnormal exit 101 |
-| `testHackerNumberTimeAdd` | abnormal exit 101 | abnormal exit 101 |
+| `testHackerNumberDateAddSeconds` | passed | passed |
+| `testHackerNumberTimeAdd` | passed | passed |
 | `testHackerNumberDateBoundary` | mismatch | mismatch |
 | `testHackerNumberLongString` | passed | passed |
 | `testHackerNumberIntegerAdd` | passed | passed |
 | `testHackerNumberIntegerSubtract` | passed | passed |
 | `testHackerNumberIntegerMultiply` | passed | passed |
 | `testHackerNumberIntegerSquare` | passed | passed |
-| `testHackerNumberDecimalSquare` | abnormal exit 101 | abnormal exit 101 |
+| `testHackerNumberDecimalSquare` | passed | passed |
 | `testHackerNumberQuantitySquare` | mismatch | mismatch |

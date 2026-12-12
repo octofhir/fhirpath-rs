@@ -1228,9 +1228,9 @@ impl CalendarDuration {
         Ok(Self::new(value, unit))
     }
 
-    /// Convert to total milliseconds if the unit has a fixed duration
+    /// Return milliseconds for a fixed unit when the duration fits in i64.
     pub fn to_milliseconds(&self) -> Option<i64> {
-        self.unit.to_milliseconds().map(|ms| self.value * ms)
+        self.value.checked_mul(self.unit.to_milliseconds()?)
     }
 
     /// Check if this duration is zero
