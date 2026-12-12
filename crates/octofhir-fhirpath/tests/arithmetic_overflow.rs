@@ -125,3 +125,47 @@ async fn unrepresentable_power_and_round_scale_return_empty() {
         );
     }
 }
+
+#[tokio::test]
+async fn signed_operations_preserve_long_and_do_not_negate_minima_for_unary_plus() {
+    use octofhir_fhirpath::FhirPathValue;
+
+    let engine = test_engine().await;
+    let context = test_context();
+    context.set_variable("smallLong".into(), FhirPathValue::long(i64::MIN));
+    context.set_variable(
+        "smallInteger".into(),
+        FhirPathValue::integer(i32::MIN.into()),
+    );
+    for expression in [
+        "-%smallLong",
+        "%smallLong.abs()",
+        "-%smallInteger",
+        "%smallInteger.abs()",
+        "2147483647.1.ceiling()",
+        "(-2147483648.1).floor()",
+        "2147483648L.truncate()",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert!(result.value.is_empty(), "{expression}: {:?}", result.value);
+    }
+    for expression in [
+        "(+%smallLong) = %smallLong",
+        "(+%smallInteger) = %smallInteger",
+        "(-3L).abs() is System.Long",
+        "(-3L) is System.Long",
+        "2147483647.1.floor() = 2147483647",
+        "(-2147483648.1).ceiling() = %smallInteger",
+        "(-2147483648.1).truncate() = %smallInteger",
+        "(1.2 days).floor().unit = 'day'",
+        "(1.5 days).round().unit = 'days'",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert_eq!(
+            result.value.first().and_then(|v| v.as_boolean()),
+            Some(true),
+            "{expression}: {:?}",
+            result.value
+        );
+    }
+}

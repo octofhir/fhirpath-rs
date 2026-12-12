@@ -39,60 +39,6 @@ impl NegateOperatorEvaluator {
     pub fn create() -> Arc<dyn OperationEvaluator> {
         Arc::new(Self::new())
     }
-
-    /// Perform negation on a FhirPathValue
-    fn negate_value(&self, value: &FhirPathValue) -> Result<FhirPathValue> {
-        match value {
-            // Integer negation
-            FhirPathValue::Integer(i, type_info, primitive) => Ok(FhirPathValue::Integer(
-                -i,
-                type_info.clone(),
-                crate::core::types::computed_element(primitive),
-            )),
-
-            // Decimal negation
-            FhirPathValue::Decimal(d, type_info, primitive) => Ok(FhirPathValue::Decimal(
-                -*d,
-                type_info.clone(),
-                crate::core::types::computed_element(primitive),
-            )),
-
-            // Quantity negation
-            FhirPathValue::Quantity {
-                value,
-                unit,
-                code,
-                system,
-                ucum_unit,
-                calendar_unit,
-                primitive_element,
-                type_info,
-            } => {
-                // Ensure system field has default value for UCUM units when not already set
-                let resolved_system = if system.is_none() && ucum_unit.is_some() {
-                    Some("http://unitsofmeasure.org".to_string())
-                } else {
-                    system.clone()
-                };
-
-                Ok(FhirPathValue::Quantity {
-                    value: -*value,
-                    unit: unit.clone(),
-                    code: code.clone(),
-                    system: resolved_system,
-                    ucum_unit: ucum_unit.clone(),
-                    calendar_unit: *calendar_unit,
-                    type_info: type_info.clone(),
-                    primitive_element: crate::core::types::computed_element(primitive_element),
-                })
-            }
-
-            _ => Err(crate::core::FhirPathError::evaluation_error(
-                crate::core::error_code::FP0055,
-                format!("Cannot negate value of type {}", value.type_name()),
-            )),
-        }
-    }
 }
 
 #[async_trait]
@@ -131,16 +77,35 @@ impl OperationEvaluator for NegateOperatorEvaluator {
             ));
         }
 
-        let mut results = Vec::with_capacity(1);
-
-        for value in left {
-            let negated = self.negate_value(&value)?;
-            results.push(if self.positive { value } else { negated });
-        }
-
-        Ok(EvaluationResult {
-            value: Collection::from(results),
-        })
+        let operand = &left[0];
+        let result = match operand {
+            FhirPathValue::Integer(..)
+            | FhirPathValue::Decimal(..)
+            | FhirPathValue::Quantity { .. }
+                if self.positive =>
+            {
+                return Ok(EvaluationResult::new(left));
+            }
+            FhirPathValue::Integer(i, _, _) => i
+                .checked_neg()
+                .and_then(|n| FhirPathValue::integer_result(n, operand, operand)),
+            FhirPathValue::Decimal(d, _, _) => Some(FhirPathValue::decimal(-*d)),
+            FhirPathValue::Quantity { value, .. } => {
+                crate::evaluator::quantity_utils::computed_quantity(operand, -*value)
+            }
+            _ => {
+                return Err(crate::core::FhirPathError::evaluation_error(
+                    crate::core::error_code::FP0055,
+                    format!(
+                        "Expected a numeric operand, received {}",
+                        operand.type_name()
+                    ),
+                ));
+            }
+        };
+        Ok(EvaluationResult::new(
+            result.map_or_else(Collection::empty, Collection::single),
+        ))
     }
 
     fn metadata(&self) -> &OperatorMetadata {

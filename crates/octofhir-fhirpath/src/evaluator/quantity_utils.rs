@@ -314,8 +314,9 @@ pub(crate) fn comparable_unit_sources(left: &FhirPathValue, right: &FhirPathValu
     opaque_unit(left) == opaque_unit(right)
 }
 
-/// Computed quantities have a System unit, without a FHIR display label or
-/// source precision metadata. Calendar units agree with the new amount.
+/// Use the code for UCUM computations. A display-only or locally coded unit
+/// keeps its FHIR identity when changing just the amount. Computed values never
+/// reuse the original numeric token, and calendar units agree with the amount.
 pub(crate) fn computed_quantity(base: &FhirPathValue, value: Decimal) -> Option<FhirPathValue> {
     let FhirPathValue::Quantity {
         unit,
@@ -323,6 +324,7 @@ pub(crate) fn computed_quantity(base: &FhirPathValue, value: Decimal) -> Option<
         system,
         ucum_unit,
         calendar_unit,
+        type_info,
         ..
     } = base
     else {
@@ -331,14 +333,23 @@ pub(crate) fn computed_quantity(base: &FhirPathValue, value: Decimal) -> Option<
     if let Some(calendar) = calendar_unit {
         return Some(FhirPathValue::calendar_quantity(value, *calendar));
     }
+    let opaque = opaque_unit(base).is_some();
     Some(FhirPathValue::Quantity {
         value,
-        unit: code.as_ref().or(unit.as_ref()).cloned(),
+        unit: if opaque {
+            unit.clone()
+        } else {
+            code.as_ref().or(unit.as_ref()).cloned()
+        },
         code: code.clone(),
         system: system.clone(),
         ucum_unit: ucum_unit.clone(),
         calendar_unit: None,
-        type_info: crate::core::types::quantity_type_info(),
+        type_info: if opaque {
+            type_info.clone()
+        } else {
+            crate::core::types::quantity_type_info()
+        },
         primitive_element: None,
     })
 }

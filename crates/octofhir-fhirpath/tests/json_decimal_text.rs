@@ -104,3 +104,40 @@ async fn to_quantity_keeps_the_digits_of_the_string() {
     let result = evaluate("'1.0'.toQuantity().value.lowBoundary()").await;
     assert_eq!(result.first().unwrap().to_json_value(), json!(0.95));
 }
+
+#[tokio::test]
+async fn invalid_quantity_amounts_stay_navigable_and_never_become_zero() {
+    use octofhir_fhirpath::core::value::utils::{
+        json_to_fhirpath_value, json_to_fhirpath_value_arc,
+        json_to_fhirpath_value_with_model_provider,
+    };
+
+    for raw in [
+        json!({"value": null, "unit": "mg"}),
+        json!({"value": "unknown", "unit": "mg"}),
+        json!({"value": 1e-50, "unit": "mg"}),
+        json!({"value": 1e100, "unit": "mg"}),
+        json!({"value": "1e999999999", "code": "mg"}),
+        json!({"value": "0.1234567890123456789012345678901", "code": "mg"}),
+        json!({"value": 1, "code": {"text": "weight"}}),
+    ] {
+        for value in [
+            json_to_fhirpath_value(raw.clone()),
+            json_to_fhirpath_value_arc(Arc::new(raw.clone())),
+            json_to_fhirpath_value_with_model_provider(raw.clone(), Arc::new(EmptyModelProvider))
+                .await
+                .unwrap(),
+        ] {
+            assert!(matches!(value, FhirPathValue::Resource(..)), "{value:?}");
+            assert_eq!(value.to_json_value(), raw);
+        }
+    }
+    for raw in [
+        json!({"value":0, "unit":"mg"}),
+        json!({"value":"0.000", "unit":"mg"}),
+    ] {
+        assert!(
+            matches!(json_to_fhirpath_value(raw), FhirPathValue::Quantity { value, .. } if value.is_zero())
+        );
+    }
+}

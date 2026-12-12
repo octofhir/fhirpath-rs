@@ -64,7 +64,6 @@ pub mod utils {
     use super::{FhirPathValue, JsonValue, async_recursion};
     use crate::core::model_provider::ModelProvider;
     use rust_decimal::Decimal;
-    use rust_decimal::prelude::FromPrimitive;
     use std::sync::Arc;
 
     /// The decimal a JSON number was written as.
@@ -73,14 +72,24 @@ pub mod utils {
     /// its decimal place and `0.1` stays `0.1` (through `f64` it becomes
     /// `1` and `0.1000000000000000055511151231`).
     pub fn decimal_from_json_number(n: &serde_json::Number) -> Option<Decimal> {
-        decimal_from_text(&n.to_string()).or_else(|| n.as_f64().and_then(Decimal::from_f64))
+        if let Some(n) = n.as_i64() {
+            return Some(n.into());
+        }
+        if let Some(n) = n.as_u64() {
+            return Some(n.into());
+        }
+        decimal_from_text(&n.to_string())
     }
 
-    /// A decimal from its text, plain (`1.50`) or in exponent form (`1e-7`).
+    /// Parse the written decimal without rounding a mantissa or converting
+    /// unsupported magnitudes to a floating-point approximation.
     pub fn decimal_from_text(text: &str) -> Option<Decimal> {
-        text.parse::<Decimal>()
-            .ok()
-            .or_else(|| Decimal::from_scientific(text).ok())
+        if let Some((mantissa, _)) = text.split_once(['e', 'E']) {
+            Decimal::from_str_exact(mantissa).ok()?;
+            Decimal::from_scientific(text).ok()
+        } else {
+            Decimal::from_str_exact(text).ok()
+        }
     }
 
     /// Convert a shared node while preserving source decimals and object identity.
@@ -104,43 +113,29 @@ pub mod utils {
         }
     }
 
-    /// Infer FHIR type from JSON object structure
-    fn infer_fhir_type_from_json(obj: &serde_json::Map<String, JsonValue>) -> Option<String> {
-        // Look for Quantity pattern
-        if obj.contains_key("value") && (obj.contains_key("unit") || obj.contains_key("code")) {
-            return Some("Quantity".to_string());
+    /// Only infer a quantity when the amount can be represented. Incomplete
+    /// or invalid objects remain navigable, including their original value.
+    fn infer_quantity(obj: &serde_json::Map<String, JsonValue>) -> Option<FhirPathValue> {
+        if obj.contains_key("resourceType") {
+            return None;
         }
-
-        // Could add other FHIR types here in the future
-        None
-    }
-
-    /// Convert JSON object to Quantity FhirPathValue
-    fn convert_json_to_quantity(obj: &serde_json::Map<String, JsonValue>) -> FhirPathValue {
-        // Extract value - handle both string and number representations
-        let value = obj
-            .get("value")
-            .and_then(|v| match v {
-                JsonValue::Number(n) => decimal_from_json_number(n),
-                JsonValue::String(s) => decimal_from_text(s),
-                _ => None,
-            })
-            .unwrap_or_default();
-
-        let unit_display = obj
-            .get("unit")
-            .and_then(|u| u.as_str())
-            .map(|s| s.to_string());
-        let code = obj
-            .get("code")
-            .and_then(|c| c.as_str())
-            .map(|s| s.to_string());
-        let system = obj
-            .get("system")
-            .and_then(|s| s.as_str())
-            .map(|s| s.to_string());
-
-        FhirPathValue::fhir_quantity(value, unit_display, code, system)
+        let text = |key: &str| obj.get(key)?.as_str().filter(|s| !s.is_empty());
+        let unit = text("unit");
+        let code = text("code");
+        if unit.is_none() && code.is_none() {
+            return None;
+        }
+        let value = match obj.get("value")? {
+            JsonValue::Number(n) => decimal_from_json_number(n)?,
+            JsonValue::String(s) => decimal_from_text(s)?,
+            _ => return None,
+        };
+        Some(FhirPathValue::fhir_quantity(
+            value,
+            unit.map(str::to_owned),
+            code.map(str::to_owned),
+            text("system").map(str::to_owned),
+        ))
     }
 
     /// Convert a JsonValue to a FhirPathValue
@@ -163,15 +158,7 @@ pub mod utils {
                 FhirPathValue::collection(values)
             }
             JsonValue::Object(ref obj) => {
-                // Check if this is a special FHIR type that should be converted to a specific FhirPathValue
-                if let Some(fhir_type) = infer_fhir_type_from_json(obj) {
-                    match fhir_type.as_str() {
-                        "Quantity" => convert_json_to_quantity(obj),
-                        _ => FhirPathValue::resource(json),
-                    }
-                } else {
-                    FhirPathValue::resource(json)
-                }
+                infer_quantity(obj).unwrap_or_else(|| FhirPathValue::resource(json))
             }
             JsonValue::Null => FhirPathValue::Empty,
         }
@@ -186,12 +173,7 @@ pub mod utils {
     pub fn json_to_fhirpath_value_arc(json: Arc<JsonValue>) -> FhirPathValue {
         match &*json {
             JsonValue::Object(obj) => {
-                if let Some(fhir_type) = infer_fhir_type_from_json(obj)
-                    && fhir_type == "Quantity"
-                {
-                    return convert_json_to_quantity(obj);
-                }
-                FhirPathValue::resource_from_arc(json)
+                infer_quantity(obj).unwrap_or_else(|| FhirPathValue::resource_from_arc(json))
             }
             _ => json_to_fhirpath_value((*json).clone()),
         }
@@ -259,15 +241,7 @@ pub mod utils {
                         None,
                     ))
                 } else {
-                    // Check if this is a special FHIR type that should be converted to a specific FhirPathValue
-                    if let Some(fhir_type) = infer_fhir_type_from_json(obj) {
-                        match fhir_type.as_str() {
-                            "Quantity" => Ok(convert_json_to_quantity(obj)),
-                            _ => Ok(FhirPathValue::resource(json)),
-                        }
-                    } else {
-                        Ok(FhirPathValue::resource(json))
-                    }
+                    Ok(infer_quantity(obj).unwrap_or_else(|| FhirPathValue::resource(json)))
                 }
             }
             JsonValue::Null => Ok(FhirPathValue::Empty),

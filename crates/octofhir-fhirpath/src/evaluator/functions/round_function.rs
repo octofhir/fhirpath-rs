@@ -142,21 +142,59 @@ impl PureFunctionEvaluator for RoundFunctionEvaluator {
 
         let result = match &input[0] {
             FhirPathValue::Quantity { .. } => {
-                let mut quantity = input[0].clone();
-                if let FhirPathValue::Quantity { value, .. } = &mut quantity {
-                    *value = rounded;
-                }
-                quantity
+                crate::evaluator::quantity_utils::computed_quantity(&input[0], rounded)
             }
-            _ => FhirPathValue::decimal(rounded),
+            _ => Some(FhirPathValue::decimal(rounded)),
         };
-
-        Ok(EvaluationResult {
-            value: crate::core::Collection::from(vec![result]),
-        })
+        Ok(EvaluationResult::new(
+            result.map_or_else(Collection::empty, Collection::single),
+        ))
     }
 
     fn metadata(&self) -> &FunctionMetadata {
         &self.metadata
     }
+}
+
+/// floor(), ceiling() and truncate() return a 32-bit Integer for numbers.
+/// A quantity keeps its decimal amount and its unit.
+pub(super) fn to_integer_or_quantity(
+    name: &str,
+    input: Collection,
+    args: &[Collection],
+    round: fn(&Decimal) -> Decimal,
+) -> Result<EvaluationResult> {
+    if !args.is_empty() {
+        return Err(FhirPathError::evaluation_error(
+            crate::core::error_code::FP0053,
+            format!("{name} function takes no arguments"),
+        ));
+    }
+    if input.len() > 1 {
+        return Err(FhirPathError::evaluation_error(
+            crate::core::error_code::FP0054,
+            format!("{name} function requires a single numeric value"),
+        ));
+    }
+    let result = match input.first() {
+        None => None,
+        Some(FhirPathValue::Integer(i, _, _)) => i32::try_from(*i)
+            .ok()
+            .map(|n| FhirPathValue::integer(n.into())),
+        Some(FhirPathValue::Decimal(d, _, _)) => {
+            round(d).to_i32().map(|n| FhirPathValue::integer(n.into()))
+        }
+        Some(quantity @ FhirPathValue::Quantity { value, .. }) => {
+            crate::evaluator::quantity_utils::computed_quantity(quantity, round(value))
+        }
+        _ => {
+            return Err(FhirPathError::evaluation_error(
+                crate::core::error_code::FP0055,
+                format!("{name} function requires a number or quantity"),
+            ));
+        }
+    };
+    Ok(EvaluationResult::new(
+        result.map_or_else(Collection::empty, Collection::single),
+    ))
 }

@@ -100,17 +100,8 @@ impl FhirNode {
                             return Ok(FhirNode::Number(value.into()));
                         }
                     }
-                    let mantissa = text.split(['e', 'E']).next().unwrap_or(text);
-                    let decimal = rust_decimal::Decimal::from_str_exact(mantissa)
-                        .ok()
-                        .and_then(|value| {
-                            if text.contains(['e', 'E']) {
-                                rust_decimal::Decimal::from_scientific(text).ok()
-                            } else {
-                                Some(value)
-                            }
-                        })
-                        .ok_or_else(|| {
+                    let decimal =
+                        crate::core::value::utils::decimal_from_text(text).ok_or_else(|| {
                             serde_json::Error::custom("JSON decimal exceeds supported precision")
                         })?;
                     FhirNode::Decimal(decimal, Arc::from(text))

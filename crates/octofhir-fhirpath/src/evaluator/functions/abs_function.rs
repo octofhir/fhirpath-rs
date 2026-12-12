@@ -80,23 +80,14 @@ impl PureFunctionEvaluator for AbsFunctionEvaluator {
             ));
         }
 
-        let result = match &input[0] {
-            FhirPathValue::Integer(i, _, _) => FhirPathValue::integer(i.abs()),
-            FhirPathValue::Decimal(d, _, _) => FhirPathValue::decimal(d.abs()),
-            FhirPathValue::Quantity {
-                value,
-                unit,
-                code,
-                system,
-                ..
-            } => {
-                // Support absolute value for quantities
-                FhirPathValue::quantity_with_components(
-                    value.abs(),
-                    unit.clone(),
-                    code.clone(),
-                    system.clone(),
-                )
+        let operand = &input[0];
+        let result = match operand {
+            FhirPathValue::Integer(i, _, _) => i
+                .checked_abs()
+                .and_then(|n| FhirPathValue::integer_result(n, operand, operand)),
+            FhirPathValue::Decimal(d, _, _) => Some(FhirPathValue::decimal(d.abs())),
+            FhirPathValue::Quantity { value, .. } => {
+                crate::evaluator::quantity_utils::computed_quantity(operand, value.abs())
             }
             _ => {
                 return Err(FhirPathError::evaluation_error(
@@ -108,7 +99,7 @@ impl PureFunctionEvaluator for AbsFunctionEvaluator {
         };
 
         Ok(EvaluationResult {
-            value: crate::core::Collection::from(vec![result]),
+            value: result.map_or_else(Collection::empty, Collection::single),
         })
     }
 
