@@ -78,18 +78,18 @@ impl PureFunctionEvaluator for NotFunctionEvaluator {
 
         for value in input {
             match &value {
-                FhirPathValue::Boolean(b, type_info, primitive) => {
+                FhirPathValue::Boolean(b, _, primitive) => {
                     results.push(FhirPathValue::Boolean(
                         !b,
-                        type_info.clone(),
+                        octofhir_fhir_model::type_constants::BOOLEAN_TYPE.clone(),
                         crate::core::types::computed_element(primitive),
                     ));
                 }
-                FhirPathValue::Integer(_i, type_info, primitive) => {
+                FhirPathValue::Integer(_i, _, primitive) => {
                     // For integer inputs, tests expect not() to evaluate to false regardless of value
                     results.push(FhirPathValue::Boolean(
                         false,
-                        type_info.clone(),
+                        octofhir_fhir_model::type_constants::BOOLEAN_TYPE.clone(),
                         crate::core::types::computed_element(primitive),
                     ));
                 }

@@ -69,11 +69,11 @@ impl PureFunctionEvaluator for UpperFunctionEvaluator {
         let mut results = Vec::new();
 
         for value in input {
-            if let FhirPathValue::String(s, type_info, primitive) = &value {
+            if let FhirPathValue::String(s, _, primitive) = &value {
                 let upper_string = s.to_uppercase();
                 results.push(FhirPathValue::String(
                     upper_string,
-                    type_info.clone(),
+                    octofhir_fhir_model::type_constants::STRING_TYPE.clone(),
                     crate::core::types::computed_element(primitive),
                 ));
             } else {

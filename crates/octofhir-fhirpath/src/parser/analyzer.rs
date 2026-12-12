@@ -9,8 +9,7 @@ use std::sync::Arc;
 
 use crate::ast::{
     AnalysisMetadata, BinaryOperationNode, BinaryOperator, ExpressionAnalysis, ExpressionNode,
-    FunctionCallNode, IdentifierNode, LiteralNode, LiteralValue, MethodCallNode,
-    PropertyAccessNode,
+    FunctionCallNode, IdentifierNode, LiteralValue, MethodCallNode, PropertyAccessNode,
 };
 use crate::core::{FhirPathError, SourceLocation};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticSeverity};
@@ -222,18 +221,26 @@ impl SemanticAnalyzer {
     > {
         Box::pin(async move {
             let result = match node {
-                ExpressionNode::Union(union_node) => {
-                    // Isolate variable scopes across union branches
-                    let snapshot_before = self.var_scopes.clone();
-                    // Left
-                    self.var_scopes = snapshot_before.clone();
-                    let _ = self.analyze_node(&union_node.left, analysis).await?;
-                    // Right
-                    self.var_scopes = snapshot_before.clone();
-                    let _ = self.analyze_node(&union_node.right, analysis).await?;
-                    // Restore
-                    self.var_scopes = snapshot_before;
-                    Ok(AnalysisMetadata::new())
+                ExpressionNode::Parenthesized(inner) => self.analyze_node(inner, analysis).await,
+                ExpressionNode::TypeCheck(check) => {
+                    self.analyze_node(&check.expression, analysis).await?;
+                    Ok(system_metadata("Boolean"))
+                }
+                ExpressionNode::TypeCast(cast) => {
+                    self.analyze_node(&cast.expression, analysis).await?;
+                    let target =
+                        crate::core::model_provider::utils::base_type_name(&cast.target_type);
+                    self.input_type = self.model_provider.get_type(target).await.ok().flatten();
+                    let mut metadata = AnalysisMetadata::new();
+                    metadata.type_info = self.input_type.clone();
+                    Ok(metadata)
+                }
+                ExpressionNode::UnaryOperation(unary) => {
+                    self.analyze_node(&unary.operand, analysis).await
+                }
+                ExpressionNode::Union(union) => {
+                    self.analyze_union(&union.left, &union.right, analysis)
+                        .await
                 }
                 ExpressionNode::Variable(var) => {
                     // Analyze variable reference: treat non-system names as user or environment variables
@@ -245,18 +252,7 @@ impl SemanticAnalyzer {
                         var_name
                     };
 
-                    // Recognize system variables that are always valid
-                    let is_system = matches!(base, "this" | "index" | "total");
-                    if is_system {
-                        return Ok(AnalysisMetadata::new());
-                    }
-
-                    // Known environment variables and patterns
-                    let is_env = base == "sct"
-                        || base == "loinc"
-                        || base == "terminologies"
-                        || base == "context"
-                        || base == "resource"
+                    let is_env = self.reserved_vars.contains(base)
                         || base.starts_with("vs-")
                         || base.starts_with("ext-");
 
@@ -290,7 +286,7 @@ impl SemanticAnalyzer {
                 ExpressionNode::PropertyAccess(prop) => {
                     self.analyze_property_access(prop, analysis).await
                 }
-                ExpressionNode::Literal(literal) => Ok(self.analyze_literal(literal)),
+                ExpressionNode::Literal(literal) => Ok(system_metadata(literal.value.type_name())),
                 ExpressionNode::BinaryOperation(binary_op) => {
                     self.analyze_binary_operation(binary_op, analysis).await
                 }
@@ -615,97 +611,139 @@ impl SemanticAnalyzer {
             .is_some()
     }
 
-    /// Analyze literal node (always valid)
-    fn analyze_literal(&self, _literal: &crate::ast::LiteralNode) -> AnalysisMetadata {
-        let mut metadata = AnalysisMetadata::new();
-
-        // TODO: Infer type from literal value
-        metadata.type_info = Some(TypeInfo {
-            type_name: "Any".to_string(),
-            singleton: Some(true),
-            is_empty: Some(false),
-            namespace: Some("System".to_string()),
-            name: Some("Any".to_string()),
-        });
-
-        metadata
-    }
-
-    /// Analyze binary operation node for semantic errors
-    async fn analyze_binary_operation(
+    /// Union branches start with the same focus and have independent variable scopes.
+    /// Only infer their item type when the two branches agree.
+    async fn analyze_union(
         &mut self,
-        binary_op: &BinaryOperationNode,
+        left: &ExpressionNode,
+        right: &ExpressionNode,
         analysis: &mut ExpressionAnalysis,
     ) -> Result<AnalysisMetadata, FhirPathError> {
-        // Special scoping rules for union (|): variables defined on one branch must not leak
-        // into the other branch, nor to the outer scope past the union.
-        if binary_op.operator == BinaryOperator::Union {
-            // Snapshot current variable scopes
-            let snapshot_before = self.var_scopes.clone();
-
-            // Analyze left with isolated scopes based on snapshot_before
-            self.var_scopes = snapshot_before.clone();
-            let _left_metadata = self.analyze_node(&binary_op.left, analysis).await?;
-
-            // Analyze right with isolated scopes based on snapshot_before (not left's)
-            self.var_scopes = snapshot_before.clone();
-            let _right_metadata = self.analyze_node(&binary_op.right, analysis).await?;
-
-            // Restore original scopes so nothing from either branch escapes
-            self.var_scopes = snapshot_before;
-        } else {
-            // Default behavior: analyze both operands in current scope
-            let _left_metadata = self.analyze_node(&binary_op.left, analysis).await?;
-            let _right_metadata = self.analyze_node(&binary_op.right, analysis).await?;
+        let scopes = self.var_scopes.clone();
+        let focus = self.input_type.clone();
+        let lhs = self.analyze_node(left, analysis).await?;
+        self.var_scopes = scopes.clone();
+        self.input_type = focus.clone();
+        self.is_chain_head = true;
+        let rhs = self.analyze_node(right, analysis).await?;
+        self.var_scopes = scopes;
+        self.input_type = focus;
+        let mut result = AnalysisMetadata::new();
+        if let (Some(mut left), Some(right)) = (lhs.type_info, rhs.type_info)
+            && left.type_name == right.type_name
+            && left.namespace == right.namespace
+            && left.name == right.name
+        {
+            left.singleton = Some(false);
+            result.type_info = Some(left);
         }
+        Ok(result)
+    }
 
-        // Check for semantic errors in addition operations
-        if binary_op.operator == BinaryOperator::Add {
-            // Check if left is a date/datetime/time literal and right is a plain number
-            if let (ExpressionNode::Literal(left_literal), ExpressionNode::Literal(right_literal)) =
-                (&*binary_op.left, &*binary_op.right)
+    /// Normalize model primitives for the operators' implicit conversions. An
+    /// unresolved or polymorphic type cannot prove an overload impossible.
+    fn operand_type<'a>(&self, info: &'a TypeInfo) -> Option<&'a str> {
+        let name = info.name.as_deref().unwrap_or(&info.type_name);
+        let name = crate::core::model_provider::utils::base_type_name(name);
+        match name {
+            "Any" | "Unknown" | "Element" | "DataType" | "PrimitiveType" | "Base" => None,
+            "integer" | "positiveInt" | "unsignedInt" => Some("Integer"),
+            "integer64" => Some("Long"),
+            "decimal" => Some("Decimal"),
+            "boolean" => Some("Boolean"),
+            "date" => Some("Date"),
+            "dateTime" | "instant" => Some("DateTime"),
+            "time" => Some("Time"),
+            _ if Self::is_string_compatible_type(info) => Some("String"),
+            _ if self.model_provider.is_type_derived_from(name, "Quantity") => Some("Quantity"),
+            _ => Some(name),
+        }
+    }
+
+    /// Resolve the arithmetic overload after both operands have been analyzed
+    /// in the caller's scope. Empty and dynamic inputs are checked at runtime.
+    async fn analyze_binary_operation(
+        &mut self,
+        op: &BinaryOperationNode,
+        analysis: &mut ExpressionAnalysis,
+    ) -> Result<AnalysisMetadata, FhirPathError> {
+        use BinaryOperator::*;
+        if op.operator == Union {
+            return self.analyze_union(&op.left, &op.right, analysis).await;
+        }
+        let focus = self.input_type.clone();
+        let left = self.analyze_node(&op.left, analysis).await?;
+        self.input_type = focus.clone();
+        self.is_chain_head = true;
+        let right = self.analyze_node(&op.right, analysis).await?;
+        self.input_type = focus;
+        if op.operator.is_comparison()
+            || op.operator.is_logical()
+            || matches!(op.operator, In | Contains | Is)
+        {
+            return Ok(system_metadata("Boolean"));
+        }
+        if !op.operator.is_arithmetic() && op.operator != Concatenate {
+            return Ok(AnalysisMetadata::new());
+        }
+        let (Some(lhs), Some(rhs)) = (
+            left.type_info.as_ref().and_then(|i| self.operand_type(i)),
+            right.type_info.as_ref().and_then(|i| self.operand_type(i)),
+        ) else {
+            return Ok(AnalysisMetadata::new());
+        };
+        let numeric = |t: &str| matches!(t, "Integer" | "Long" | "Decimal");
+        let temporal = matches!(lhs, "Date" | "DateTime" | "Time");
+        let result = match op.operator {
+            Add | Concatenate if lhs == "String" && rhs == "String" => "String",
+            Add | Subtract if temporal && rhs == "Quantity" => lhs,
+            Add | Subtract | Multiply | Divide
+                if (lhs == "Quantity" && (numeric(rhs) || rhs == "Quantity"))
+                    || (numeric(lhs) && rhs == "Quantity") =>
             {
-                // Check if left is a temporal literal and right is a number
-                if self.is_temporal_literal(left_literal) && self.is_number_literal(right_literal) {
-                    // Extract the actual number value for a better error message
-                    let number_str = self.get_number_string(right_literal);
-                    let suggestion = format!("+ {number_str} 'days'");
-
-                    // This is a semantic error: date + plain number is not allowed
-                    analysis.add_diagnostic(Diagnostic {
-                        severity: DiagnosticSeverity::Error,
-                        code: DiagnosticCode {
-                            code: "FP0082".to_string(),
-                            namespace: None,
-                        },
-                        message: format!("Cannot add a plain number to a date/time value. Use a quantity with units instead (e.g., {suggestion})"),
-                        location: binary_op.location.clone(),
-                        related: Vec::new(),
-                    });
-                    analysis.success = false;
+                "Quantity"
+            }
+            _ if op.operator.is_arithmetic() && numeric(lhs) && numeric(rhs) => {
+                if op.operator == Divide || lhs == "Decimal" || rhs == "Decimal" {
+                    "Decimal"
+                } else if lhs == "Long" || rhs == "Long" {
+                    "Long"
+                } else {
+                    "Integer"
                 }
             }
-        }
-
-        Ok(AnalysisMetadata::new())
-    }
-
-    /// Check if a literal is a temporal type (date, datetime, time)
-    fn is_temporal_literal(&self, literal: &LiteralNode) -> bool {
-        use crate::ast::LiteralValue;
-        matches!(
-            literal.value,
-            LiteralValue::Date(_) | LiteralValue::DateTime(_) | LiteralValue::Time(_)
-        )
-    }
-
-    /// Check if a literal is a number (integer or decimal)
-    fn is_number_literal(&self, literal: &LiteralNode) -> bool {
-        use crate::ast::LiteralValue;
-        matches!(
-            literal.value,
-            LiteralValue::Integer(_) | LiteralValue::Decimal(_)
-        )
+            _ => {
+                let (code, message) = if op.operator == Add && temporal && numeric(rhs) {
+                    (
+                        "FP0082",
+                        format!(
+                            "Cannot add a plain number to a date/time value. Use a quantity with units instead (e.g., + {} days)",
+                            op.right
+                        ),
+                    )
+                } else {
+                    (
+                        "FP0009",
+                        format!(
+                            "Operator '{}' is not defined for {lhs} and {rhs}",
+                            op.operator
+                        ),
+                    )
+                };
+                analysis.add_diagnostic(Diagnostic {
+                    severity: DiagnosticSeverity::Error,
+                    code: DiagnosticCode {
+                        code: code.into(),
+                        namespace: None,
+                    },
+                    message,
+                    location: op.location.clone(),
+                    related: Vec::new(),
+                });
+                return Ok(AnalysisMetadata::new());
+            }
+        };
+        Ok(system_metadata(result))
     }
 
     /// Check if an expression is a call to an unordered collection method (children, descendants)
@@ -718,16 +756,6 @@ impl SemanticAnalyzer {
                 func_call.name == "children" || func_call.name == "descendants"
             }
             _ => false,
-        }
-    }
-
-    /// Get the string representation of a number literal
-    fn get_number_string(&self, literal: &LiteralNode) -> String {
-        use crate::ast::LiteralValue;
-        match &literal.value {
-            LiteralValue::Integer(i) => i.to_string(),
-            LiteralValue::Decimal(d) => d.to_string(),
-            _ => "number".to_string(), // fallback
         }
     }
 
@@ -912,7 +940,7 @@ impl SemanticAnalyzer {
     ) -> Result<AnalysisMetadata, FhirPathError> {
         // Analyze the object first - this provides the context for the method
         let prev_chain_head = self.is_chain_head;
-        let _object_metadata = self.analyze_node(&method_call.object, analysis).await?;
+        let object_metadata = self.analyze_node(&method_call.object, analysis).await?;
         let object_type = self.input_type.clone();
         if method_call.method == "hasCoding"
             && !matches!(&*method_call.object, ExpressionNode::MethodCall(call) if matches!(call.method.as_str(), "children" | "descendants"))
@@ -1155,7 +1183,15 @@ impl SemanticAnalyzer {
             _ => object_type,
         };
         self.is_chain_head = prev_chain_head;
-        Ok(AnalysisMetadata::new())
+        Ok(match method_call.method.as_str() {
+            "first" | "last" | "single" | "where" | "distinct" | "skip" | "take" | "tail" => {
+                object_metadata
+            }
+            "count" | "length" | "toInteger" => system_metadata("Integer"),
+            "toString" | "upper" | "lower" | "substring" | "trim" => system_metadata("String"),
+            "not" | "exists" | "empty" | "is" | "isDistinct" => system_metadata("Boolean"),
+            _ => AnalysisMetadata::new(),
+        })
     }
 
     /// Check if a function name is a string function that requires string input
@@ -1271,6 +1307,10 @@ impl SemanticAnalyzer {
     fn contains_union_operation(&self, expr: &ExpressionNode) -> bool {
         contains_union_operation(expr)
     }
+}
+
+fn system_metadata(name: &str) -> AnalysisMetadata {
+    AnalysisMetadata::with_type_info(TypeInfo::system_type(name.into(), true))
 }
 
 fn contains_union_operation(expr: &ExpressionNode) -> bool {

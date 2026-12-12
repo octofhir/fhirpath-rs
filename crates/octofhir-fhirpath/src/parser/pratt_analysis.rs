@@ -14,8 +14,8 @@ use super::combinators::{
 };
 use crate::ast::{
     BinaryOperationNode, BinaryOperator, CollectionNode, ExpressionNode, FunctionCallNode,
-    IdentifierNode, IndexAccessNode, LiteralNode, LiteralValue, MethodCallNode, PropertyAccessNode,
-    TypeCastNode, TypeCheckNode, UnaryOperationNode, UnaryOperator, UnionNode,
+    IndexAccessNode, LiteralNode, LiteralValue, MethodCallNode, PropertyAccessNode, TypeCastNode,
+    TypeCheckNode, UnaryOperationNode, UnaryOperator, UnionNode,
 };
 use crate::core::SourceLocation;
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticSeverity};
@@ -264,37 +264,37 @@ pub fn analysis_parser<'a>() -> impl Parser<'a, &'a str, ExpressionNode, extra::
                 choice((text::keyword("is"), text::keyword("as"))).padded(),
                 |left, op: &str, right, extra| {
                     let loc = Some(span_to_loc(extra.span()));
-                    if op == "is" {
-                        if let ExpressionNode::Identifier(IdentifierNode { name, .. }) = right {
-                            ExpressionNode::TypeCheck(TypeCheckNode {
-                                expression: Box::new(left),
-                                target_type: name,
-                                location: loc,
-                            })
-                        } else {
-                            ExpressionNode::BinaryOperation(BinaryOperationNode {
-                                left: Box::new(left),
-                                operator: BinaryOperator::Is,
-                                right: Box::new(right),
-                                location: loc,
-                            })
-                        }
-                    } else {
-                        // "as"
-                        if let ExpressionNode::Identifier(IdentifierNode { name, .. }) = right {
-                            ExpressionNode::TypeCast(TypeCastNode {
-                                expression: Box::new(left),
-                                target_type: name,
-                                location: loc,
-                            })
-                        } else {
-                            ExpressionNode::BinaryOperation(BinaryOperationNode {
-                                left: Box::new(left),
-                                operator: BinaryOperator::Add, // fallback
-                                right: Box::new(right),
-                                location: loc,
-                            })
-                        }
+                    let target_type = match &right {
+                        ExpressionNode::Identifier(id) => Some(id.name.clone()),
+                        ExpressionNode::PropertyAccess(prop) => match prop.object.as_ref() {
+                            ExpressionNode::Identifier(ns) => {
+                                Some(format!("{}.{}", ns.name, prop.property))
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    match (op, target_type) {
+                        ("is", Some(target_type)) => ExpressionNode::TypeCheck(TypeCheckNode {
+                            expression: Box::new(left),
+                            target_type,
+                            location: loc,
+                        }),
+                        (_, Some(target_type)) => ExpressionNode::TypeCast(TypeCastNode {
+                            expression: Box::new(left),
+                            target_type,
+                            location: loc,
+                        }),
+                        (_, None) => ExpressionNode::BinaryOperation(BinaryOperationNode {
+                            left: Box::new(left),
+                            operator: if op == "is" {
+                                BinaryOperator::Is
+                            } else {
+                                BinaryOperator::As
+                            },
+                            right: Box::new(right),
+                            location: loc,
+                        }),
                     }
                 },
             ),

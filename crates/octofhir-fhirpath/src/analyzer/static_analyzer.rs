@@ -30,7 +30,6 @@ pub struct StaticAnalyzer {
     type_analyzer: TypeAnalyzer,
     #[allow(dead_code)]
     diagnostic_builder: DiagnosticBuilder,
-    #[allow(dead_code)]
     semantic_analyzer: SemanticAnalyzer,
     /// Model provider for type resolution
     model_provider: Arc<dyn ModelProvider + Send + Sync>,
@@ -254,48 +253,27 @@ impl StaticAnalyzer {
             diagnostics.push(self.convert_diagnostic_to_ariadne(diagnostic, expression));
         }
 
-        // Guards describe the declared focus, not a resource-type selector found
-        // elsewhere in the expression. Schema providers may map a complex FHIR
-        // type to Any while retaining its actual name in TypeInfo.name.
-        if let Some(focus_type) =
+        // Share type guards and arithmetic diagnostics with the semantic parser.
+        // Property validation below uses the actual parent and must not be repeated.
+        let extracted_type = self.extract_resource_type_from_ast(&ast, &context.root_type);
+        let focus_types: Vec<_> =
             crate::analyzer::type_guard::declared_focus_type(&context.root_type)
+                .into_iter()
+                .collect();
+        if let Ok(analysis) = self
+            .semantic_analyzer
+            .analyze_with_focus_types(&ast, Some(extracted_type.clone()), &focus_types)
+            .await
         {
-            for diagnostic in crate::analyzer::type_guard::check_type_guards(
-                &ast,
-                &[focus_type],
-                self.model_provider.as_ref(),
-            ) {
-                diagnostics.push(self.convert_diagnostic_to_ariadne(diagnostic, expression));
+            for diagnostic in analysis.diagnostics {
+                if matches!(
+                    diagnostic.code.code.as_str(),
+                    "TYPE_GUARD" | "FP0009" | "FP0082"
+                ) {
+                    diagnostics.push(self.convert_diagnostic_to_ariadne(diagnostic, expression));
+                }
             }
         }
-
-        // Extract resource type from expression and use it as context
-        let extracted_type = self.extract_resource_type_from_ast(&ast, &context.root_type);
-
-        // Skip semantic analyzer - static analyzer handles all validation
-        // The semantic analyzer is causing incorrect property validation with wrong context
-        // let analysis_result = match self
-        //     .semantic_analyzer
-        //     .analyze_expression_with_text(&ast, Some(extracted_type), expression)
-        //     .await
-        // {
-        //     Ok(analysis) => analysis,
-        //     Err(error) => {
-        //         statistics.errors_found = 1;
-        //         return StaticAnalysisResult {
-        //             success: false,
-        //             diagnostics: vec![self.create_parse_error_diagnostic(error, expression)],
-        //             statistics,
-        //             suggestions,
-        //             type_info: None,
-        //         };
-        //     }
-        // };
-
-        // Skip semantic analyzer diagnostics - using static analyzer only
-        // for diagnostic in analysis_result.diagnostics {
-        //     diagnostics.push(self.convert_diagnostic_to_ariadne(diagnostic, expression));
-        // }
 
         // Perform comprehensive analysis with extracted resource type context
         let mut updated_context = context.clone();
@@ -1127,7 +1105,11 @@ impl StaticAnalyzer {
 
         AriadneDiagnostic {
             severity: diagnostic.severity,
-            error_code: ErrorCode::new(9001), // Fallback error code
+            error_code: match diagnostic.code.code.as_str() {
+                "FP0009" => crate::core::error_code::FP0009,
+                "FP0082" => crate::core::error_code::FP0082,
+                _ => ErrorCode::new(9001),
+            },
             message: diagnostic.message,
             span,
             help: None,

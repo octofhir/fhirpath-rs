@@ -186,7 +186,7 @@ impl PureFunctionEvaluator for ReplaceMatchesFunctionEvaluator {
 
         let mut results = Vec::with_capacity(input.len());
         for value in input {
-            if let FhirPathValue::String(content, type_info, primitive) = &value {
+            if let FhirPathValue::String(content, _, primitive) = &value {
                 let replaced = if let Some(regex) = &regex {
                     regex.replace_all(content, substitution).into_owned()
                 } else {
@@ -195,7 +195,7 @@ impl PureFunctionEvaluator for ReplaceMatchesFunctionEvaluator {
 
                 results.push(FhirPathValue::String(
                     replaced,
-                    type_info.clone(),
+                    octofhir_fhir_model::type_constants::STRING_TYPE.clone(),
                     crate::core::types::computed_element(primitive),
                 ));
             } else {

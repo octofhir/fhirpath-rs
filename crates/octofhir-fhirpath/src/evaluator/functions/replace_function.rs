@@ -155,11 +155,11 @@ impl PureFunctionEvaluator for ReplaceFunctionEvaluator {
 
         let mut results = Vec::new();
         for value in input {
-            if let FhirPathValue::String(s, type_info, primitive) = &value {
+            if let FhirPathValue::String(s, _, primitive) = &value {
                 let replaced = Self::apply_replace(s, pattern, substitution);
                 results.push(FhirPathValue::String(
                     replaced,
-                    type_info.clone(),
+                    octofhir_fhir_model::type_constants::STRING_TYPE.clone(),
                     crate::core::types::computed_element(primitive),
                 ));
             } else {
