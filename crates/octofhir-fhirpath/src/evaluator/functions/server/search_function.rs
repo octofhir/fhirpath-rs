@@ -74,18 +74,34 @@ impl ProviderPureFunctionEvaluator for ServerSearchFunctionEvaluator {
             ));
         }
 
-        let do_post = match args.first().and_then(|a| a.first()) {
-            Some(FhirPathValue::Boolean(b, _, _)) => *b,
-            _ => false,
+        let [method, parameters] = args.as_slice() else {
+            return Err(FhirPathError::evaluation_error(
+                crate::core::error_code::FP0053,
+                "%server.search requires doPost and parameters",
+            ));
         };
-
-        let parameters = match args.get(1).and_then(|a| a.first()) {
-            Some(FhirPathValue::Resource(json, _, _)) => json.to_json(),
-            Some(FhirPathValue::String(s, _, _)) => serde_json::Value::String(s.clone()),
+        if method.is_empty() || parameters.is_empty() {
+            return Ok(EvaluationResult::new(Collection::empty()));
+        }
+        // Never silently fall back to GET when the caller supplied an invalid
+        // method. The search string may contain data intended for a POST body.
+        let [FhirPathValue::Boolean(do_post, _, _)] = method.values() else {
+            return Err(FhirPathError::evaluation_error(
+                crate::core::error_code::FP0056,
+                "%server.search doPost must be a single Boolean",
+            ));
+        };
+        let parameters = match parameters.values() {
+            [FhirPathValue::Resource(node, _, _)]
+                if node.get("resourceType").and_then(|v| v.as_str()) == Some("Parameters") =>
+            {
+                node.to_json()
+            }
+            [FhirPathValue::String(s, _, _)] => serde_json::Value::String(s.clone()),
             _ => {
                 return Err(FhirPathError::evaluation_error(
                     crate::core::error_code::FP0056,
-                    "serverSearch requires parameters argument".to_string(),
+                    "%server.search expects one Parameters resource or query string",
                 ));
             }
         };
@@ -99,13 +115,25 @@ impl ProviderPureFunctionEvaluator for ServerSearchFunctionEvaluator {
                     )
                 })?;
 
-        match server_provider.search(do_post, &parameters).await {
-            Ok(Some(json)) => Ok(EvaluationResult {
-                value: Collection::single(FhirPathValue::resource(json)),
-            }),
-            _ => Ok(EvaluationResult {
-                value: Collection::empty(),
-            }),
+        match server_provider.search(*do_post, &parameters).await {
+            Ok(Some(bundle))
+                if bundle.get("resourceType").and_then(|v| v.as_str()) == Some("Bundle") =>
+            {
+                Ok(EvaluationResult::new(Collection::single(
+                    FhirPathValue::resource(bundle),
+                )))
+            }
+            Ok(None) => Ok(EvaluationResult::new(Collection::empty())),
+            Ok(Some(_)) => Err(FhirPathError::evaluation_error(
+                crate::core::error_code::FP0107,
+                "%server.search expected a Bundle from the server provider",
+            )),
+            // Provider messages may contain the full request URL. Keep that
+            // information out of expression diagnostics and debug traces.
+            Err(_) => Err(FhirPathError::evaluation_error(
+                crate::core::error_code::FP0105,
+                "%server.search could not complete the search request",
+            )),
         }
     }
 

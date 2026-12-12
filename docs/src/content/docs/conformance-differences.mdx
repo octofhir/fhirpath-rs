@@ -36,6 +36,20 @@ difference, including suite-loading errors. It does not turn known failures gree
 HTTP terminology failures are real run errors, not automatically classified as
 snapshot differences; rerun with an available terminology service.
 
+## Server searches
+
+The [FHIR R5 server API](https://hl7.org/fhir/fhirpath.html) defines
+`%server.search(doPost, parameters)`. The evaluator passes one Boolean and
+either a URL-encoded query string or a FHIR `Parameters` resource to the
+configured `ServerProvider`. An empty argument produces an empty collection.
+An invalid method or a multi-item argument fails before a request can be sent.
+
+An empty search result is still a `Bundle`. A provider returning `Ok(None)`
+yields an empty collection. A provider error or a response of another type
+fails evaluation. The evaluator omits the provider error text because a
+request URL may contain sensitive search parameters. The provider controls
+the HTTP endpoint, encoding and interpretation of response status codes.
+
 ## Date conversion
 
 `toDate()` and `convertsToDate()` accept ISO dates at year, month and day
