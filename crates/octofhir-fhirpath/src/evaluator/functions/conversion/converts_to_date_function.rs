@@ -71,17 +71,8 @@ impl PureFunctionEvaluator for ConvertsToDateFunctionEvaluator {
             let can_convert = match &value {
                 FhirPathValue::Date(_, _, _) => true,
                 FhirPathValue::DateTime(_, _, _) => true,
-                FhirPathValue::String(str_val, _, _) if format.is_some() => {
-                    super::date_format::parse_date_with_format(
-                        str_val,
-                        format.as_deref().unwrap_or(""),
-                    )
-                    .is_some()
-                }
-                FhirPathValue::String(str_val, _, _) => {
-                    // Try to parse the string as a date using the temporal module
-                    use crate::core::temporal::PrecisionDate;
-                    PrecisionDate::parse(str_val).is_some()
+                FhirPathValue::String(s, _, _) => {
+                    super::date_format::parse_date(s, format.as_deref()).is_some()
                 }
                 _ => false, // Other types cannot be converted to date
             };

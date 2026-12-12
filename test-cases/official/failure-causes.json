@@ -118,10 +118,5 @@
     "cause": "specification",
     "note": "The engine parses 'year' as a calendar keyword in quantity strings. The snapshot expects UCUM 'a' and notes that interpretation is under discussion.",
     "reference": "https://build.fhir.org/ig/HL7/FHIRPath/#fn-toquantity"
-  },
-  "testTypes/testStringDateTimeToDate": {
-    "cause": "implementation",
-    "note": "The engine currently accepts date-time strings in toDate(). The default FHIRPath string format accepts a date without a time.",
-    "reference": "https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/spec/%C2%A71.5.5.4.2-todate-format-string-date.md"
   }
 }

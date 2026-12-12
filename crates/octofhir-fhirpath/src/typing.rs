@@ -356,13 +356,7 @@ pub mod type_utils {
 
         // Date/time types are compatible
         let datetime_types = ["date", "dateTime", "instant", "time"];
-        let type1_datetime = datetime_types.contains(&type1);
-        let type2_datetime = datetime_types.contains(&type2);
-        if type1_datetime && type2_datetime {
-            return true;
-        }
-
-        false
+        datetime_types.contains(&type1) && datetime_types.contains(&type2)
     }
 
     /// Get the most specific common type for a collection of types

@@ -26,7 +26,6 @@ Every mismatch and error still counts against the pass rate.
 | `testQuantityArithmetic54–56` | Comparing quantities of incompatible dimensions returns empty. See [quantity equality](https://build.fhir.org/ig/HL7/FHIRPath/#quantity-equality). |
 | `testSystemQuantity16` | Adding a calendar duration and a UCUM duration yields calendar units. See [addition](https://build.fhir.org/ig/HL7/FHIRPath/#-addition). |
 | `testSystemQuantity19–20` | The expression `'1 year'.toQuantity()` preserves the calendar keyword. The snapshot expects UCUM `a` and describes this interpretation as under discussion. |
-| `testStringDateTimeToDate` | The engine accepts a date-time string in `toDate()` where the snapshot expects an empty collection. |
 | `testLargeExponents` | The shared JSON input contains numbers outside the supported Decimal range. All 33 cases report a load error before expression evaluation. |
 
 `test-cases/official/failure-causes.json` records the cause, explanation and
@@ -36,6 +35,15 @@ identified from the failure returned by the JSON parser. Reports and `FHIRPATH_F
 difference, including suite-loading errors. It does not turn known failures green.
 HTTP terminology failures are real run errors, not automatically classified as
 snapshot differences; rerun with an available terminology service.
+
+## Date conversion
+
+`toDate()` and `convertsToDate()` accept ISO dates at year, month and day
+precision. They also accept complete RFC 3339 timestamps with a `T` separator,
+seconds and a timezone as a compatibility extension. A timestamp keeps the date
+as written, even if conversion to UTC would cross midnight. Partial or local
+date-time strings require `toDateTime().toDate()`. An explicit date format
+takes precedence over implicit string conversion.
 
 ## Cast compatibility
 

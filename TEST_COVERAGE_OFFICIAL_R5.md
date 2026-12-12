@@ -15,16 +15,16 @@ Translation against the [HL7 R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/c
 |--------|-------|------------|
 | **Total Test Suites** | 118 | 100% |
 | **Total Individual Tests** | 1925 | 100% |
-| **Passing Tests** | 1816 | 94.3% |
-| **Failing Tests** | 25 | 1.3% |
+| **Passing Tests** | 1817 | 94.4% |
+| **Failing Tests** | 24 | 1.2% |
 | **Error Tests** | 33 | 1.7% |
 | **Skipped Tests** | 51 | 2.6% |
 
 ## Test Results by Suite
 
-Of 1874 executed tests, 1816 passed (96.9%). The full-suite rate above includes skipped tests in the denominator. See the [isolated stress results](test-cases/official/STRESS.md) for the separately run `hacker` group.
+Of 1874 executed tests, 1817 passed (97.0%). The full-suite rate above includes skipped tests in the denominator. See the [isolated stress results](test-cases/official/STRESS.md) for the separately run `hacker` group.
 
-### 🟡 OFFICIAL-R5 (94.3% - 1816/1925 tests)
+### 🟡 OFFICIAL-R5 (94.4% - 1817/1925 tests)
 
 - **Comparable.json** - 100.0% (3/3 tests) (Complete)
 - **HTMLChecks.json** - 100.0% (7/7 tests) (Complete)
@@ -130,10 +130,10 @@ Of 1874 executed tests, 1816 passed (96.9%). The full-suite rate above includes 
 - **testTruncate.json** - 100.0% (4/4 tests) (Complete)
 - **testType.json** - 100.0% (30/30 tests) (Complete)
 - **testTypeNames.json** - 100.0% (85/85 tests) (Complete)
+- **testTypes.json** - 100.0% (135/135 tests) (Complete)
 - **testUnion.json** - 100.0% (13/13 tests) (Complete)
 - **testVariables.json** - 100.0% (4/4 tests) (Complete)
 - **testWhere.json** - 100.0% (5/5 tests) (Complete)
-- **testTypes.json** - 99.3% (134/135 tests) (Partial)
 - **LowBoundary.json** - 97.3% (36/37 tests) (Partial)
 - **testLessThan.json** - 97.2% (35/36 tests) (Partial)
 - **HighBoundary.json** - 97.0% (32/33 tests) (Partial)
@@ -253,13 +253,13 @@ Of 1874 executed tests, 1816 passed (96.9%). The full-suite rate above includes 
 - **testTruncate.json** - 4/4 tests (official-r5)
 - **testType.json** - 30/30 tests (official-r5)
 - **testTypeNames.json** - 85/85 tests (official-r5)
+- **testTypes.json** - 135/135 tests (official-r5)
 - **testUnion.json** - 13/13 tests (official-r5)
 - **testVariables.json** - 4/4 tests (official-r5)
 - **testWhere.json** - 5/5 tests (official-r5)
 
 ### 🟡 Well Implemented (70%+)
 
-- **testTypes.json** - 99.3% (134/135 tests) (official-r5)
 - **LowBoundary.json** - 97.3% (36/37 tests) (official-r5)
 - **testLessThan.json** - 97.2% (35/36 tests) (official-r5)
 - **HighBoundary.json** - 97.0% (32/33 tests) (official-r5)
@@ -282,7 +282,7 @@ None currently.
 
 The totals above include all mismatches and errors.
 
-- implementation — 34
+- implementation — 33
 - specification — 2
 - test — 22
 
@@ -345,18 +345,17 @@ The totals above include all mismatches and errors.
 | testSystemQuantity/testSystemQuantity16 | test | FHIRPath 3.x expresses a mixed calendar and UCUM time sum in calendar units. The snapshot expects a UCUM code. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#-addition) |
 | testSystemQuantity/testSystemQuantity19 | specification | The engine parses 'year' as a calendar keyword in quantity strings. The snapshot expects UCUM 'a' and notes that interpretation is under discussion. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#fn-toquantity) |
 | testSystemQuantity/testSystemQuantity20 | specification | The engine parses 'year' as a calendar keyword in quantity strings. The snapshot expects UCUM 'a' and notes that interpretation is under discussion. | [source](https://build.fhir.org/ig/HL7/FHIRPath/#fn-toquantity) |
-| testTypes/testStringDateTimeToDate | implementation | The engine currently accepts date-time strings in toDate(). The default FHIRPath string format accepts a date without a time. | [source](https://github.com/octofhir/fhirpath-rs/blob/75e008bba767ed736dc6ec858dcb44e137b7f651/spec/%C2%A71.5.5.4.2-todate-format-string-date.md) |
 
 ## Summary
 
-The engine passed **94.3% of the cases in this report**, including any skipped cases in the denominator.
+The engine passed **94.4% of the cases in this report**, including any skipped cases in the denominator.
 
 ### Key Statistics
 - **Test Suites**: 118
 - **Total Tests**: 1925
-- **Pass Rate**: 94.3%
+- **Pass Rate**: 94.4%
 
 ---
 
-*Report generated on: 2026-12-12 21:23:15*
+*Report generated on: 2026-12-12 21:30:38*
 *Command: `just test-official-r5` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --official r5`*

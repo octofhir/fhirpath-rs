@@ -79,3 +79,68 @@ async fn a_date_compares_with_a_datetime_of_the_same_precision() {
     );
     assert_eq!(evaluate("@2012-04 = @2012-04-15T").await, empty);
 }
+
+#[tokio::test]
+async fn date_conversion_and_its_predicate_accept_the_same_strings() {
+    for (input, expected) in [
+        ("2024", "2024"),
+        ("2024-02", "2024-02"),
+        ("2024-02-29", "2024-02-29"),
+        ("2024-02-29T23:30:00-05:00", "2024-02-29"),
+        ("2024-03-01T00:15:11.050+02:00", "2024-03-01"),
+        ("2024-02-29T12:30:00Z", "2024-02-29"),
+    ] {
+        assert_eq!(
+            evaluate(&format!("'{input}'.toDate()")).await,
+            [json!(expected)],
+            "{input}"
+        );
+        assert_eq!(
+            evaluate(&format!("'{input}'.convertsToDate()")).await,
+            [json!(true)],
+            "{input}"
+        );
+    }
+    for input in [
+        "2024-02-29T12:30",
+        "2024-02-29T12:30Z",
+        "2024-02-29T12:30:00",
+        "2024-02-29T12:30:00+28:00",
+        "2023-02-29T12:30:00Z",
+    ] {
+        assert!(
+            evaluate(&format!("'{input}'.toDate()")).await.is_empty(),
+            "{input}"
+        );
+        assert_eq!(
+            evaluate(&format!("'{input}'.convertsToDate()")).await,
+            [json!(false)],
+            "{input}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn explicit_formats_and_typed_date_times_keep_their_semantics() {
+    assert!(
+        evaluate("'2024-02-29T12:30:00Z'.toDate('yyyy-MM-dd')")
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        evaluate("'2024-02-29T12:30:00Z'.convertsToDate('yyyy-MM-dd')").await,
+        [json!(false)]
+    );
+    assert_eq!(
+        evaluate("'29/02/2024'.toDate('dd/MM/yyyy')").await,
+        [json!("2024-02-29")]
+    );
+    assert_eq!(
+        evaluate("@2024-02-29T12:30.toDate()").await,
+        [json!("2024-02-29")]
+    );
+    assert_eq!(
+        evaluate("'2024-02-29T12:30'.toDateTime().toDate()").await,
+        [json!("2024-02-29")]
+    );
+}

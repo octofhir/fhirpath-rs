@@ -248,6 +248,23 @@ impl Parsed {
     }
 }
 
+/// Shared string conversion for toDate() and convertsToDate(). A format
+/// supplied by the caller always takes precedence over implicit conversions.
+pub(super) fn parse_date(input: &str, format: Option<&str>) -> Option<PrecisionDate> {
+    if let Some(format) = format {
+        return parse_date_with_format(input, format);
+    }
+
+    // Existing callers also pass complete, offset-qualified timestamps. Accept
+    // these as an extension, keeping the written date without UTC conversion.
+    // A partial or local date-time string must go through toDateTime() first.
+    if input.as_bytes().get(10) == Some(&b'T') {
+        let instant = DateTime::parse_from_rfc3339(input).ok()?;
+        return Some(PrecisionDate::from_date(instant.date_naive()));
+    }
+    PrecisionDate::parse(input)
+}
+
 /// Parse `input` with `format` into a `Date`. Precision follows the date
 /// components the format provides. Returns `None` if the input does not match.
 pub fn parse_date_with_format(input: &str, format: &str) -> Option<PrecisionDate> {

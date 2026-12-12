@@ -75,28 +75,8 @@ impl PureFunctionEvaluator for ToDateFunctionEvaluator {
                 // Date is already a date, return as-is
                 Some(input[0].clone())
             }
-            FhirPathValue::String(s, _, _) if format.is_some() => {
-                super::date_format::parse_date_with_format(s, format.as_deref().unwrap_or(""))
-                    .map(FhirPathValue::date)
-            }
             FhirPathValue::String(s, _, _) => {
-                // Try to parse string as date or datetime
-                use crate::core::temporal::PrecisionDate;
-
-                // First try parsing as a Date
-                if let Some(precision_date) = PrecisionDate::parse(s) {
-                    Some(FhirPathValue::date(precision_date))
-                } else {
-                    // Try parsing as a DateTime and extract date part
-                    use crate::core::temporal::PrecisionDateTime;
-                    if let Some(precision_datetime) = PrecisionDateTime::parse(s) {
-                        let date = precision_datetime.date();
-                        Some(FhirPathValue::date(date))
-                    } else {
-                        // String is not a valid date or datetime
-                        None
-                    }
-                }
+                super::date_format::parse_date(s, format.as_deref()).map(FhirPathValue::date)
             }
             _ => {
                 // Other types cannot be converted to date

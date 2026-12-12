@@ -153,11 +153,11 @@ The engine tracks FHIRPath 3.x (STU3, with the 3.1 CI build in [`spec/`](spec/))
 
 | Official suite | Total | Executed | Passed | Passed among executed |
 |---|---:|---:|---:|---:|
-| [R5](TEST_COVERAGE_OFFICIAL_R5.md) | 1,925 | 1,874 | 1,816 | 96.9% |
-| [R6](TEST_COVERAGE_OFFICIAL_R6.md) | 1,921 | 1,870 | 1,812 | 96.9% |
+| [R5](TEST_COVERAGE_OFFICIAL_R5.md) | 1,925 | 1,874 | 1,817 | 97.0% |
+| [R6](TEST_COVERAGE_OFFICIAL_R6.md) | 1,921 | 1,870 | 1,813 | 97.0% |
 
-The pass rate across all cases is 94.3% for each version when the 51 separately
-run stress tests are included in the denominator. Each standard run has 25
+The pass rate across all cases is 94.4% for each version when the 51 separately
+run stress tests are included in the denominator. Each standard run has 24
 mismatches and 33 errors. See the [test methodology](test-cases/official/) for
 input verification and terminology fixtures.
 
