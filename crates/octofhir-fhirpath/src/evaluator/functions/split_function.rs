@@ -63,6 +63,24 @@ impl PureFunctionEvaluator for SplitFunctionEvaluator {
     }
 
     fn evaluate_sync(&self, input: Collection, args: Vec<Collection>) -> Result<EvaluationResult> {
+        self.evaluate_sync_borrowed(input, &args)
+    }
+
+    fn evaluate_sync_borrowed(
+        &self,
+        input: Collection,
+        args: &[Collection],
+    ) -> Result<EvaluationResult> {
+        self.evaluate_sync_with_limits(input, args, usize::MAX, usize::MAX)
+    }
+
+    fn evaluate_sync_with_limits(
+        &self,
+        input: Collection,
+        args: &[Collection],
+        max_items: usize,
+        max_string_bytes: usize,
+    ) -> Result<EvaluationResult> {
         if args.len() != 1 {
             return Err(FhirPathError::evaluation_error(
                 crate::core::error_code::FP0053,
@@ -79,7 +97,7 @@ impl PureFunctionEvaluator for SplitFunctionEvaluator {
 
         // Get the input string
         let input_str = match &input[0] {
-            FhirPathValue::String(s, _, _) => s.clone(),
+            FhirPathValue::String(s, _, _) => s.as_str(),
             _ => {
                 return Err(FhirPathError::evaluation_error(
                     crate::core::error_code::FP0055,
@@ -97,7 +115,7 @@ impl PureFunctionEvaluator for SplitFunctionEvaluator {
         }
 
         let separator_str = match &args[0][0] {
-            FhirPathValue::String(s, _, _) => s.clone(),
+            FhirPathValue::String(s, _, _) => s.as_str(),
             _ => {
                 return Err(FhirPathError::evaluation_error(
                     crate::core::error_code::FP0057,
@@ -106,6 +124,18 @@ impl PureFunctionEvaluator for SplitFunctionEvaluator {
             }
         };
 
+        if max_items != usize::MAX {
+            let count = if separator_str.is_empty() {
+                input_str.chars().take(max_items + 1).count()
+            } else {
+                input_str.split(separator_str).take(max_items + 1).count()
+            };
+            crate::evaluator::context::ValueLimits {
+                items: max_items,
+                string_bytes: max_string_bytes,
+            }
+            .check(count)?;
+        }
         // Split the string
         let parts: Vec<FhirPathValue> = if separator_str.is_empty() {
             // If separator is empty, split into individual characters
@@ -116,7 +146,7 @@ impl PureFunctionEvaluator for SplitFunctionEvaluator {
         } else {
             // Split by separator
             input_str
-                .split(&separator_str)
+                .split(separator_str)
                 .map(|s| FhirPathValue::string(s.to_string()))
                 .collect()
         };

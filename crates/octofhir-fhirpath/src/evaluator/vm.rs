@@ -619,7 +619,7 @@ impl<'a> Stack<'a> {
 }
 
 struct StackState<'a> {
-    limit: super::context::CollectionLimit,
+    limit: super::context::ValueLimits,
     frames: SmallVec<[Frame<'a>; 2]>,
     value: Option<Collection>,
 }
@@ -627,7 +627,7 @@ struct StackState<'a> {
 impl<'a> StackState<'a> {
     fn new(node: Id, context: EvaluationContext) -> Self {
         Self {
-            limit: context.collection_limit(),
+            limit: context.value_limits(),
             frames: smallvec::smallvec![Frame::Eval(node, context)],
             value: None,
         }
@@ -660,7 +660,13 @@ impl<'a> StackState<'a> {
                 if super::function_registry::focus_is_null(function.metadata(), &input) {
                     Collection::empty()
                 } else {
-                    function.evaluate_sync_borrowed(input, args)?.value
+                    super::function_registry::evaluate_prepared(
+                        function.as_ref(),
+                        input,
+                        args,
+                        self.limit,
+                    )?
+                    .value
                 },
             );
         } else if function.is_none() {
@@ -963,7 +969,7 @@ impl<'a> StackState<'a> {
                 if self.limit.is_enabled()
                     && let Some(value) = &self.value
                 {
-                    self.limit.check(value.len())?;
+                    self.limit.check_values(value)?;
                 }
                 Ok(())
             })();

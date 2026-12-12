@@ -87,21 +87,30 @@ struct SharedContextState {
     track_paths: AtomicBool,
     strict_type_casts: AtomicBool,
     max_collection_items: AtomicUsize,
+    max_string_bytes: AtomicUsize,
 }
 
-/// Snapshot the limit once per loop or evaluation stack, outside hot paths.
+/// Snapshot settings once per loop or evaluation stack, outside hot paths.
 #[derive(Clone, Copy)]
-pub(crate) struct CollectionLimit(usize);
+pub(crate) struct ValueLimits {
+    pub(crate) items: usize,
+    pub(crate) string_bytes: usize,
+}
 
-impl CollectionLimit {
+impl ValueLimits {
+    #[inline]
+    pub(crate) fn is_enabled(self) -> bool {
+        self.items != usize::MAX || self.string_bytes != usize::MAX
+    }
+
     #[inline]
     pub(crate) fn check(self, size: usize) -> crate::core::Result<()> {
-        if size > self.0 {
+        if size > self.items {
             return Err(crate::core::FhirPathError::evaluation_error(
                 crate::core::error_code::FP0064,
                 format!(
                     "Collection of {size} items exceeds the configured limit of {}",
-                    self.0
+                    self.items
                 ),
             ));
         }
@@ -109,9 +118,26 @@ impl CollectionLimit {
     }
 
     #[inline]
-    pub(crate) fn is_enabled(self) -> bool {
-        self.0 != usize::MAX
+    pub(crate) fn check_values(self, values: &Collection) -> crate::core::Result<()> {
+        self.check(values.len())?;
+        if self.string_bytes != usize::MAX {
+            for s in values.iter().filter_map(FhirPathValue::as_string) {
+                check_string_size(s.len(), self.string_bytes)?;
+            }
+        }
+        Ok(())
     }
+}
+
+#[inline]
+pub(crate) fn check_string_size(size: usize, max: usize) -> crate::core::Result<()> {
+    if size > max {
+        return Err(crate::core::FhirPathError::evaluation_error(
+            crate::core::error_code::FP0065,
+            format!("String exceeds the configured limit of {max} UTF-8 bytes"),
+        ));
+    }
+    Ok(())
 }
 
 /// Key for [`SharedContextState::descendants_cache`]: node allocation address plus
@@ -376,6 +402,7 @@ impl EvaluationContext {
             track_paths: AtomicBool::new(false),
             strict_type_casts: AtomicBool::new(false),
             max_collection_items: AtomicUsize::new(usize::MAX),
+            max_string_bytes: AtomicUsize::new(usize::MAX),
         });
 
         Self {
@@ -427,8 +454,21 @@ impl EvaluationContext {
             .store(limit.unwrap_or(usize::MAX), Ordering::Relaxed);
     }
 
-    pub(crate) fn collection_limit(&self) -> CollectionLimit {
-        CollectionLimit(self.shared.max_collection_items.load(Ordering::Relaxed))
+    /// Set a per-string UTF-8 byte limit. The default is `None` (unlimited).
+    /// Applies to string values produced by evaluation, including intermediate
+    /// values. This does not scan unvisited resource fields or cap total memory.
+    /// Configure before evaluation. Clones and child scopes share the setting.
+    pub fn set_max_string_bytes(&self, limit: Option<usize>) {
+        self.shared
+            .max_string_bytes
+            .store(limit.unwrap_or(usize::MAX), Ordering::Relaxed);
+    }
+
+    pub(crate) fn value_limits(&self) -> ValueLimits {
+        ValueLimits {
+            items: self.shared.max_collection_items.load(Ordering::Relaxed),
+            string_bytes: self.shared.max_string_bytes.load(Ordering::Relaxed),
+        }
     }
 
     /// Get root resource if available

@@ -56,15 +56,17 @@ a 128 MiB Rust heap budget and a 2 second wall timeout including startup.
 Timeouts, allocator aborts and other process failures remain visible.
 The limit excludes stacks and native allocations. Results vary by host and load.
 
-To diagnose selected cases with an optional collection limit, build the
-same worker and specify the case names. Targeted runs print outcomes without
-replacing the full report. Hitting the configured item limit is reported as
-`item limit`, even if the case expected an execution error.
+To diagnose selected cases with optional limits on collection items or
+UTF-8 bytes per string, build the same worker and specify the case names.
+Targeted runs print outcomes without replacing the full report. Hitting a
+configured limit is reported as `item limit` or `string limit`, even if the
+case expected an execution error.
 
 ```bash
 cargo build --locked -p fhirpath-dev-tools --features stress-worker --bin test-coverage
 python3 -I test-cases/official/stress.py target/debug/test-coverage \
-  --max-items 4096 --case testHackerCollectionSelect --case testHackerCollectionCombine
+  --max-items 4096 --max-string-bytes 4096 \
+  --case testHackerCollectionSelect --case testHackerStringReplaceMatches
 ```
 
 The document group also has a deterministic offline integration test:

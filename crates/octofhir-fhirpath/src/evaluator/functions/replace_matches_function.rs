@@ -104,6 +104,16 @@ impl PureFunctionEvaluator for ReplaceMatchesFunctionEvaluator {
         input: Collection,
         args: &[Collection],
     ) -> Result<EvaluationResult> {
+        self.evaluate_sync_with_limits(input, args, usize::MAX, usize::MAX)
+    }
+
+    fn evaluate_sync_with_limits(
+        &self,
+        input: Collection,
+        args: &[Collection],
+        _max_items: usize,
+        max_string_bytes: usize,
+    ) -> Result<EvaluationResult> {
         if !(2..=3).contains(&args.len()) {
             return Err(FhirPathError::evaluation_error(
                 crate::core::error_code::FP0053,
@@ -188,7 +198,11 @@ impl PureFunctionEvaluator for ReplaceMatchesFunctionEvaluator {
         for value in input {
             if let FhirPathValue::String(content, _, primitive) = &value {
                 let replaced = if let Some(regex) = &regex {
-                    regex.replace_all(content, substitution).into_owned()
+                    if max_string_bytes == usize::MAX {
+                        regex.replace_all(content, substitution).into_owned()
+                    } else {
+                        replace_bounded(regex, content, substitution, max_string_bytes)?
+                    }
                 } else {
                     content.clone()
                 };
@@ -217,4 +231,52 @@ impl PureFunctionEvaluator for ReplaceMatchesFunctionEvaluator {
     fn metadata(&self) -> &FunctionMetadata {
         &self.metadata
     }
+}
+
+/// Build replacements incrementally. A single expansion can repeat a large
+/// capture many times, so check each reference separately.
+fn replace_bounded(
+    regex: &regex::Regex,
+    input: &str,
+    replacement: &str,
+    max: usize,
+) -> Result<String> {
+    use crate::evaluator::context::check_string_size;
+    use std::sync::LazyLock;
+    // Let the regex crate resolve references and escaped dollars. Boundaries
+    // follow its unbraced ASCII names and braced arbitrary capture names.
+    static REFERENCE: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"\$(?:\$|\{[^}]*\}|[a-zA-Z0-9_]+)").expect("valid capture syntax")
+    });
+    let mut output = String::new();
+    let mut cursor = 0;
+    if !replacement.contains('$') {
+        for found in regex.find_iter(input) {
+            checked_push(&mut output, &input[cursor..found.start()], max)?;
+            checked_push(&mut output, replacement, max)?;
+            cursor = found.end();
+        }
+    } else {
+        for captures in regex.captures_iter(input) {
+            let found = captures.get(0).expect("a match always has capture zero");
+            checked_push(&mut output, &input[cursor..found.start()], max)?;
+            let mut offset = 0;
+            for reference in REFERENCE.find_iter(replacement) {
+                checked_push(&mut output, &replacement[offset..reference.start()], max)?;
+                captures.expand(reference.as_str(), &mut output);
+                check_string_size(output.len(), max)?;
+                offset = reference.end();
+            }
+            checked_push(&mut output, &replacement[offset..], max)?;
+            cursor = found.end();
+        }
+    }
+    checked_push(&mut output, &input[cursor..], max)?;
+    Ok(output)
+}
+
+fn checked_push(output: &mut String, text: &str, max: usize) -> Result<()> {
+    crate::evaluator::context::check_string_size(output.len().saturating_add(text.len()), max)?;
+    output.push_str(text);
+    Ok(())
 }

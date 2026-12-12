@@ -123,6 +123,7 @@ mod integration_test_runner {
         verbose: bool,
         strict_casts: bool,
         pub max_collection_items: Option<usize>,
+        pub max_string_bytes: Option<usize>,
     }
 
     impl IntegrationTestRunner {
@@ -182,6 +183,7 @@ mod integration_test_runner {
                 verbose: false,
                 strict_casts: false,
                 max_collection_items: None,
+                max_string_bytes: None,
             }
         }
 
@@ -480,6 +482,7 @@ mod integration_test_runner {
             );
 
             context.set_max_collection_items(self.max_collection_items);
+            context.set_max_string_bytes(self.max_string_bytes);
             if self.strict_casts {
                 context.enable_strict_type_casts();
             }
@@ -523,10 +526,11 @@ mod integration_test_runner {
                     Ok(inner) => match inner {
                         Ok(eval_result) => eval_result.value, // Extract FhirPathValue from EvaluationResult
                         Err(e) => {
-                            // A test-only item cap cannot satisfy an expected execution error.
-                            if *e.error_code() == octofhir_fhirpath::core::error_code::FP0064 {
+                            // Diagnostic limits cannot satisfy an expected execution error.
+                            use octofhir_fhirpath::core::error_code::{FP0064, FP0065};
+                            if matches!(*e.error_code(), FP0064 | FP0065) {
                                 return TestResult::Error {
-                                    error: format!("FP0064: {e}"),
+                                    error: format!("{}: {e}", e.error_code().code_str()),
                                 };
                             }
                             return if test.expect_error.unwrap_or(false) {
@@ -803,6 +807,13 @@ async fn main() -> Result<()> {
                 .hide(true),
         )
         .arg(
+            Arg::new("max-string-bytes")
+                .long("max-string-bytes")
+                .requires("stress-case")
+                .value_parser(clap::value_parser!(usize))
+                .hide(true),
+        )
+        .arg(
             Arg::new("require-classifications")
                 .long("require-classifications")
                 .action(clap::ArgAction::SetTrue)
@@ -863,6 +874,7 @@ async fn main() -> Result<()> {
         {
             use integration_test_runner::TestResult;
             runner.max_collection_items = matches.get_one::<usize>("max-items").copied();
+            runner.max_string_bytes = matches.get_one::<usize>("max-string-bytes").copied();
             let suite = runner
                 .load_test_suite(specs_dir.join("hacker.json"))
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -1475,7 +1487,7 @@ mod compliance_gate_tests {
     }
 
     #[tokio::test]
-    async fn item_limits_and_unexpected_errors_are_never_successes() {
+    async fn diagnostic_limits_and_unexpected_errors_are_never_successes() {
         use super::integration_test_runner::{IntegrationTestRunner, TestResult};
         let mut runner = IntegrationTestRunner::new(octofhir_fhir_model::FhirVersion::R5).await;
         runner.max_collection_items = Some(3);
@@ -1488,6 +1500,18 @@ mod compliance_gate_tests {
         .unwrap();
         assert!(
             matches!(runner.run_test(&case).await, TestResult::Error { error } if error.starts_with("FP0064:"))
+        );
+
+        runner.max_string_bytes = Some(4);
+        let case = serde_json::from_value(serde_json::json!({
+            "name": "oversized-string",
+            "expression": "'aa'.replace('a', 'bbb').length()",
+            "expectError": true,
+            "expected": []
+        }))
+        .unwrap();
+        assert!(
+            matches!(runner.run_test(&case).await, TestResult::Error { error } if error.starts_with("FP0065:"))
         );
 
         let case = serde_json::from_value(serde_json::json!({

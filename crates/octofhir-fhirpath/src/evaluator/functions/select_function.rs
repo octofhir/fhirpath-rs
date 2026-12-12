@@ -92,7 +92,7 @@ impl LazyFunctionEvaluator for SelectFunctionEvaluator {
             &evaluator,
         )
         .await?;
-        let limit = context.collection_limit();
+        let limit = context.value_limits();
         // A projection independent of $this and $index was already evaluated
         // during hoisting. Its exact expansion is known before any copies.
         if let Some(projected) = context.hoisted_value(projection_expr as *const _ as usize) {

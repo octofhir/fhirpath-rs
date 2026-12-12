@@ -25,6 +25,6 @@ setting, so use a new context when different callers need different limits.
 Passing `None` restores the default unlimited setting.
 
 The limit counts items per collection. It does not bound total memory,
-individual string lengths, resource sizes or elapsed time. Some functions
+[individual string lengths](/errors/FP0065), resource sizes or elapsed time. Some functions
 allocate a collection before its length can be checked. Keep separate time
 and memory limits for untrusted expressions.

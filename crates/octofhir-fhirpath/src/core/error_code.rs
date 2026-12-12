@@ -140,6 +140,7 @@ impl ErrorRegistry {
             60 => &FP0060_INFO,
             61 => &FP0061_INFO,
             64 => &FP0064_INFO,
+            65 => &FP0065_INFO,
 
             // Temporal/Date validation errors (FP0070-FP0080)
             70 => &FP0070_INFO,
@@ -222,6 +223,7 @@ pub const FP0061: ErrorCode = ErrorCode::new(61); // Resource type mismatch
 pub const FP0062: ErrorCode = ErrorCode::new(62); // Invalid type identifier for type operator
 pub const FP0063: ErrorCode = ErrorCode::new(63); // Type operator requires single item collection
 pub const FP0064: ErrorCode = ErrorCode::new(64); // Collection limit exceeded
+pub const FP0065: ErrorCode = ErrorCode::new(65); // String byte limit exceeded
 
 // Temporal/Date validation errors (FP0070-FP0080)
 pub const FP0070: ErrorCode = ErrorCode::new(70); // Invalid date format
@@ -426,6 +428,13 @@ static FP0064_INFO: ErrorInfo = ErrorInfo::new(
     "Collection limit exceeded",
     "An input, intermediate or result collection exceeded the configured number of items.",
     "Reduce the projection size or increase the collection limit on the evaluation context.",
+);
+
+static FP0065_INFO: ErrorInfo = ErrorInfo::new(
+    65,
+    "String byte limit exceeded",
+    "An input, intermediate or result string exceeded the configured UTF-8 byte limit.",
+    "Reduce the string expansion or increase the byte limit on the evaluation context.",
 );
 
 // Temporal/Date validation error information (FP0070-FP0080)

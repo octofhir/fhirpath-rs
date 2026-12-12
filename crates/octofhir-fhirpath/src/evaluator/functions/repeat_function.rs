@@ -117,7 +117,7 @@ impl LazyFunctionEvaluator for RepeatFunctionEvaluator {
         const MAX_ITEMS: usize = 10000;
 
         // The input is the initial work list. Only projected values enter the output set.
-        let limit = context.collection_limit();
+        let limit = context.value_limits();
         let mut current_items = input;
         let mut output = ValueSet::default();
         for _ in 0..MAX_ITERATIONS {

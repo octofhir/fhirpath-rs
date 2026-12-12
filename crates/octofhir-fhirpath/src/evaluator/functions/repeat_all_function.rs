@@ -239,7 +239,7 @@ impl RepeatAllFunctionEvaluator {
         use std::collections::{HashSet, VecDeque};
 
         // Use a queue for breadth-first traversal (prevents deep stack)
-        let limit = context.collection_limit();
+        let limit = context.value_limits();
         let mut queue: VecDeque<(FhirPathValue, usize)> = VecDeque::new();
         let mut seen_values: HashSet<String> = HashSet::new();
 

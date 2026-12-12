@@ -12,10 +12,12 @@ TIMEOUT = 2
 STATUS = {0: "passed", 10: "mismatch", 11: "error", 12: "skipped"}
 
 
-def run_case(worker, version, name, max_items=None):
+def run_case(worker, version, name, max_items=None, max_string_bytes=None):
     command = [worker, "--official", version, "--stress-case", name]
     if max_items is not None:
         command += ["--max-items", str(max_items)]
+    if max_string_bytes is not None:
+        command += ["--max-string-bytes", str(max_string_bytes)]
     try:
         result = subprocess.run(
             command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
@@ -26,6 +28,8 @@ def run_case(worker, version, name, max_items=None):
         return "timeout"
     if result.returncode == 11 and b"FP0064:" in result.stderr:
         return "item limit"
+    if result.returncode == 11 and b"FP0065:" in result.stderr:
+        return "string limit"
     if result.returncode in STATUS:
         return STATUS[result.returncode]
     if b"memory allocation of" in result.stderr:
@@ -37,7 +41,7 @@ def run_case(worker, version, name, max_items=None):
     return f"abnormal exit {result.returncode}"
 
 
-def main(worker, cases=(), max_items=None):
+def main(worker, cases=(), max_items=None, max_string_bytes=None):
     if sys.platform != "win32":
         import resource
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -45,7 +49,7 @@ def main(worker, cases=(), max_items=None):
         # Targeted runs are diagnostic only. Never overwrite full results.
         for version in ("r5", "r6"):
             for name in cases:
-                outcome = run_case(worker, version, name, max_items)
+                outcome = run_case(worker, version, name, max_items, max_string_bytes)
                 print(version, name, outcome, flush=True)
         return
     lines = [
@@ -83,7 +87,10 @@ if __name__ == "__main__":
     parser.add_argument("worker", type=Path)
     parser.add_argument("--case", dest="cases", action="append", default=[])
     parser.add_argument("--max-items", type=int)
+    parser.add_argument("--max-string-bytes", type=int)
     args = parser.parse_args()
     if args.max_items is not None and (not args.cases or args.max_items < 0):
         parser.error("--max-items requires --case and a nonnegative limit")
-    main(args.worker.resolve(strict=True), args.cases, args.max_items)
+    if args.max_string_bytes is not None and (not args.cases or args.max_string_bytes < 0):
+        parser.error("--max-string-bytes requires --case and a nonnegative limit")
+    main(args.worker.resolve(strict=True), args.cases, args.max_items, args.max_string_bytes)

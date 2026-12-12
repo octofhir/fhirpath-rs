@@ -172,8 +172,8 @@ impl Evaluator {
         context: &EvaluationContext,
     ) -> Result<EvaluationResult> {
         context
-            .collection_limit()
-            .check(context.input_collection().len())?;
+            .value_limits()
+            .check_values(context.input_collection())?;
         if context.debug_recorder().is_some() {
             return self.evaluate_node_inner(node, context).await;
         }
@@ -294,7 +294,7 @@ impl Evaluator {
             recorder.enter(node, context);
         }
         let result = self.evaluate_tree(node, context).await.and_then(|result| {
-            context.collection_limit().check(result.value.len())?;
+            context.value_limits().check_values(&result.value)?;
             Ok(result)
         });
         if let Some(recorder) = recorder {
@@ -498,8 +498,8 @@ impl Evaluator {
         context: &EvaluationContext,
     ) -> Result<EvaluationResultWithMetadata> {
         context
-            .collection_limit()
-            .check(context.input_collection().len())?;
+            .value_limits()
+            .check_values(context.input_collection())?;
         // Create metadata collector for this evaluation session
         let metadata_collector = Arc::new(super::metadata_collector::MetadataCollector::new());
 
@@ -853,7 +853,7 @@ impl Evaluator {
         };
 
         let result = result.and_then(|result| {
-            context.collection_limit().check(result.value.len())?;
+            context.value_limits().check_values(&result.value)?;
             Ok(result)
         });
 
@@ -2865,6 +2865,15 @@ impl Evaluator {
 
         // Call the pure function with pre-evaluated arguments
         if evaluator.supports_sync() {
+            let limits = context.value_limits();
+            if limits.is_enabled() {
+                return super::function_registry::evaluate_prepared(
+                    evaluator.as_ref(),
+                    input_values,
+                    &evaluated_args,
+                    limits,
+                );
+            }
             return evaluator.evaluate_sync(input_values, evaluated_args);
         }
         evaluator.evaluate(input_values, evaluated_args).await
@@ -2914,6 +2923,13 @@ impl Evaluator {
             };
             let arg_result = async_evaluator.evaluate(arg, &nested_ctx).await?;
             evaluated_args.push(arg_result.value);
+        }
+
+        let limits = context.value_limits();
+        if limits.is_enabled() {
+            for arg in &evaluated_args {
+                limits.check_values(arg)?;
+            }
         }
 
         // Call the provider pure function with pre-evaluated arguments and context for providers

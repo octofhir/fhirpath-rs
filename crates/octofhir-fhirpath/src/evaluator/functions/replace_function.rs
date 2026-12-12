@@ -62,31 +62,6 @@ impl ReplaceFunctionEvaluator {
             },
         })
     }
-
-    fn apply_replace(input: &str, pattern: &str, substitution: &str) -> String {
-        if pattern.is_empty() {
-            Self::surround_characters(input, substitution)
-        } else {
-            input.replace(pattern, substitution)
-        }
-    }
-
-    fn surround_characters(input: &str, substitution: &str) -> String {
-        if substitution.is_empty() {
-            return input.to_string();
-        }
-
-        let char_count = input.chars().count();
-        let mut result = String::with_capacity(input.len() + substitution.len() * (char_count + 1));
-        result.push_str(substitution);
-
-        for ch in input.chars() {
-            result.push(ch);
-            result.push_str(substitution);
-        }
-
-        result
-    }
 }
 
 #[async_trait::async_trait]
@@ -100,6 +75,24 @@ impl PureFunctionEvaluator for ReplaceFunctionEvaluator {
     }
 
     fn evaluate_sync(&self, input: Collection, args: Vec<Collection>) -> Result<EvaluationResult> {
+        self.evaluate_sync_borrowed(input, &args)
+    }
+
+    fn evaluate_sync_borrowed(
+        &self,
+        input: Collection,
+        args: &[Collection],
+    ) -> Result<EvaluationResult> {
+        self.evaluate_sync_with_limits(input, args, usize::MAX, usize::MAX)
+    }
+
+    fn evaluate_sync_with_limits(
+        &self,
+        input: Collection,
+        args: &[Collection],
+        _max_items: usize,
+        max_string_bytes: usize,
+    ) -> Result<EvaluationResult> {
         if args.len() != 2 {
             return Err(FhirPathError::evaluation_error(
                 crate::core::error_code::FP0053,
@@ -156,7 +149,17 @@ impl PureFunctionEvaluator for ReplaceFunctionEvaluator {
         let mut results = Vec::new();
         for value in input {
             if let FhirPathValue::String(s, _, primitive) = &value {
-                let replaced = Self::apply_replace(s, pattern, substitution);
+                if max_string_bytes != usize::MAX && substitution.len() > pattern.len() {
+                    // Rust treats the empty pattern as a match at every UTF-8
+                    // character boundary, including the start and end.
+                    let growth = (substitution.len() - pattern.len())
+                        .saturating_mul(s.matches(pattern).count());
+                    crate::evaluator::context::check_string_size(
+                        s.len().saturating_add(growth),
+                        max_string_bytes,
+                    )?;
+                }
+                let replaced = s.replace(pattern, substitution);
                 results.push(FhirPathValue::String(
                     replaced,
                     octofhir_fhir_model::type_constants::STRING_TYPE.clone(),

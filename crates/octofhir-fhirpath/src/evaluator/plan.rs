@@ -48,8 +48,8 @@ impl CompiledPlan {
         evaluator: &Evaluator,
         context: &EvaluationContext,
     ) -> Result<EvaluationResult> {
-        let limit = context.collection_limit();
-        limit.check(context.input_collection().len())?;
+        let limit = context.value_limits();
+        limit.check_values(context.input_collection())?;
         let mut stack: smallvec::SmallVec<[Collection; 4]> = smallvec::SmallVec::new();
         let mut pc = 0;
         while pc < self.instructions.len() {
@@ -114,14 +114,22 @@ impl CompiledPlan {
                     if super::function_registry::focus_is_null(function.metadata(), &input) {
                         stack.push(Collection::empty());
                     } else {
-                        stack.push(function.evaluate_sync_borrowed(input, args)?.value);
+                        stack.push(
+                            super::function_registry::evaluate_prepared(
+                                function.as_ref(),
+                                input,
+                                args,
+                                limit,
+                            )?
+                            .value,
+                        );
                     }
                 }
             }
             if limit.is_enabled()
                 && let Some(value) = stack.last()
             {
-                limit.check(value.len())?;
+                limit.check_values(value)?;
             }
             pc += 1;
         }

@@ -3,7 +3,7 @@
 
 use octofhir_fhirpath::{
     Collection, DebugLimits, FhirPathValue,
-    core::error_code::FP0064,
+    core::error_code::{FP0064, FP0065},
     testing::{test_context, test_context_with_json, test_engine},
 };
 use serde_json::json;
@@ -158,5 +158,142 @@ async fn flattened_collections_preserve_order_duplicates_and_focus() {
             expected,
             "{expression}"
         );
+    }
+}
+
+#[tokio::test]
+async fn oversized_intermediate_strings_cannot_be_hidden_by_a_reduction() {
+    let engine = test_engine().await;
+    let context = test_context();
+    context.set_max_string_bytes(Some(8));
+    for expression in [
+        "'abc'.replace('a', '12345678').length()",
+        "'abc'.replace('', 'xy').length()",
+        "'abc'.replaceMatches('(.+)', '$1$1$1').length()",
+        "'abc'.replaceMatches('.', '123').length()",
+        "('abcd' | 'efgh').join('-').length()",
+        "('abcd' + 'efghi').length()",
+        "('abcd' & 'efghi').length()",
+        "'abcde'.encode('hex').length()",
+        "(1|2).select('abc'.replace('a', '12345678')).count()",
+    ] {
+        let error = engine.evaluate(expression, &context).await.unwrap_err();
+        assert_eq!(*error.error_code(), FP0065, "{expression}: {error}");
+    }
+    let plan = engine.compile_plan("'é'.replace('', 'abc')").unwrap();
+    let child = context.nest();
+    assert_eq!(
+        engine
+            .evaluate_plan(&plan, &child)
+            .await
+            .unwrap()
+            .value
+            .to_json_value(),
+        json!("abcéabc")
+    );
+    context.set_max_string_bytes(Some(7));
+    assert_eq!(
+        *engine
+            .evaluate_plan(&plan, &child)
+            .await
+            .unwrap_err()
+            .error_code(),
+        FP0065
+    );
+    context.set_max_string_bytes(None);
+    assert_eq!(
+        engine
+            .evaluate_plan(&plan, &child)
+            .await
+            .unwrap()
+            .value
+            .to_json_value(),
+        json!("abcéabc")
+    );
+}
+
+#[tokio::test]
+async fn byte_limits_apply_to_navigated_strings_and_preserve_unicode_semantics() {
+    let engine = test_engine().await;
+    let context = test_context_with_json(
+        r#"{"resourceType":"Patient","name":[{"family":"éé","given":["é"]}]}"#,
+    );
+    context.set_max_string_bytes(Some(3));
+    assert_eq!(
+        engine
+            .evaluate("Patient.name.given.length()", &context)
+            .await
+            .unwrap()
+            .value
+            .to_json_value(),
+        json!(1)
+    );
+    let expression = "Patient.name.family.length()";
+    let ast = engine.compile_ast(expression).unwrap();
+    for error in [
+        engine.evaluate(expression, &context).await.unwrap_err(),
+        engine.evaluate_ast(&ast, &context).await.unwrap_err(),
+        engine
+            .evaluate_with_metadata(expression, &context)
+            .await
+            .unwrap_err(),
+        engine
+            .evaluate_debug(expression, &context, DebugLimits::default())
+            .await
+            .0
+            .unwrap_err(),
+    ] {
+        assert_eq!(*error.error_code(), FP0065, "{error}");
+    }
+    context.set_max_string_bytes(Some(4));
+    assert_eq!(
+        engine
+            .evaluate(expression, &context)
+            .await
+            .unwrap()
+            .value
+            .to_json_value(),
+        json!(2)
+    );
+}
+
+#[tokio::test]
+async fn bounded_replacements_preserve_capture_expansion_rules() {
+    let engine = test_engine().await;
+    let context = test_context();
+    let plan = engine
+        .compile_plan("'ab123 cd456'.replaceMatches('(?P<word>[a-z]+)([0-9]+)', %replacement)")
+        .unwrap();
+    for replacement in [
+        "abc",
+        "${word}:$2",
+        "$$$1",
+        "$unknown",
+        "$0",
+        "${1}suffix",
+        "$1name",
+        "${unfinished$1",
+        "${}",
+        "$$$$",
+        "$2$2$1",
+        "$$1",
+        "é$2:${word}雪",
+    ] {
+        context.set_variable("replacement".into(), FhirPathValue::string(replacement));
+        context.set_max_string_bytes(None);
+        let expected = engine
+            .evaluate_plan(&plan, &context)
+            .await
+            .unwrap()
+            .value
+            .to_json_value();
+        context.set_max_string_bytes(Some(2048));
+        let actual = engine
+            .evaluate_plan(&plan, &context)
+            .await
+            .unwrap()
+            .value
+            .to_json_value();
+        assert_eq!(actual, expected, "{replacement}");
     }
 }

@@ -1,0 +1,33 @@
+---
+title: FP0065
+sidebar:
+  label: FP0065
+---
+
+# FP0065 - String byte limit exceeded
+
+An input string, an intermediate string or a final string exceeded the
+configured number of UTF-8 bytes. The engine stops without truncating data.
+
+For example, the two characters in `éé` use four UTF-8 bytes. A limit of
+three bytes rejects the concatenation before `length()` can reduce it to a
+number.
+
+```rust
+context.set_max_string_bytes(Some(3));
+let error = engine.evaluate("('é' & 'é').length()", &context)
+    .await.unwrap_err();
+assert_eq!(error.error_code().code, 65);
+```
+
+Set the limit before evaluating. Clones and child contexts share the
+setting. Pass `None` to return to the default unlimited setting.
+
+The limit applies to each FHIRPath string as it enters evaluation. A resource
+can contain an oversized string until a path visits that value. The engine
+checks expanding `replace()`, `replaceMatches()` and `join()` operations while
+building the output or before allocating it. Some other operations can still
+allocate their result before the check.
+
+Consider adding a [collection limit](/errors/FP0064) as well. Keep independent
+memory and time limits for untrusted expressions.

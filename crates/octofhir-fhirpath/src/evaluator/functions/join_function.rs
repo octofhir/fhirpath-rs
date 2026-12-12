@@ -63,6 +63,24 @@ impl PureFunctionEvaluator for JoinFunctionEvaluator {
     }
 
     fn evaluate_sync(&self, input: Collection, args: Vec<Collection>) -> Result<EvaluationResult> {
+        self.evaluate_sync_borrowed(input, &args)
+    }
+
+    fn evaluate_sync_borrowed(
+        &self,
+        input: Collection,
+        args: &[Collection],
+    ) -> Result<EvaluationResult> {
+        self.evaluate_sync_with_limits(input, args, usize::MAX, usize::MAX)
+    }
+
+    fn evaluate_sync_with_limits(
+        &self,
+        input: Collection,
+        args: &[Collection],
+        _max_items: usize,
+        max_string_bytes: usize,
+    ) -> Result<EvaluationResult> {
         if args.len() > 1 {
             return Err(FhirPathError::evaluation_error(
                 crate::core::error_code::FP0053,
@@ -72,7 +90,7 @@ impl PureFunctionEvaluator for JoinFunctionEvaluator {
 
         // The separator is optional: without it the strings are concatenated.
         let separator_str = match args.first() {
-            None => String::new(),
+            None => "",
             Some(arg) if arg.len() != 1 => {
                 return Err(FhirPathError::evaluation_error(
                     crate::core::error_code::FP0056,
@@ -80,7 +98,7 @@ impl PureFunctionEvaluator for JoinFunctionEvaluator {
                 ));
             }
             Some(arg) => match &arg[0] {
-                FhirPathValue::String(s, _, _) => s.clone(),
+                FhirPathValue::String(s, _, _) => s.as_str(),
                 _ => {
                     return Err(FhirPathError::evaluation_error(
                         crate::core::error_code::FP0057,
@@ -90,28 +108,38 @@ impl PureFunctionEvaluator for JoinFunctionEvaluator {
             },
         };
 
-        // Convert all input values to strings
-        let string_values: Result<Vec<String>> = input
-            .iter()
-            .map(|value| match value {
-                FhirPathValue::String(s, _, _) => Ok(s.clone()),
-                FhirPathValue::Integer(i, _, _) => Ok(i.to_string()),
-                FhirPathValue::Decimal(d, _, _) => Ok(d.to_string()),
-                FhirPathValue::Boolean(b, _, _) => Ok(b.to_string()),
-                FhirPathValue::Date(d, _, _) => Ok(d.to_string()),
-                FhirPathValue::DateTime(dt, _, _) => Ok(dt.to_string()),
-                FhirPathValue::Time(t, _, _) => Ok(t.to_string()),
-                _ => Err(FhirPathError::evaluation_error(
-                    crate::core::error_code::FP0055,
-                    format!("Cannot convert {value:?} to string for join operation"),
-                )),
-            })
-            .collect();
-
-        let strings = string_values?;
-
-        // Join the strings
-        let joined = strings.join(&separator_str);
+        use std::borrow::Cow;
+        let mut joined = String::new();
+        for (index, value) in input.iter().enumerate() {
+            let text = match value {
+                FhirPathValue::String(s, _, _) => Cow::Borrowed(s.as_str()),
+                FhirPathValue::Integer(i, _, _) => Cow::Owned(i.to_string()),
+                FhirPathValue::Decimal(d, _, _) => Cow::Owned(d.to_string()),
+                FhirPathValue::Boolean(b, _, _) => Cow::Owned(b.to_string()),
+                FhirPathValue::Date(d, _, _) => Cow::Owned(d.to_string()),
+                FhirPathValue::DateTime(dt, _, _) => Cow::Owned(dt.to_string()),
+                FhirPathValue::Time(t, _, _) => Cow::Owned(t.to_string()),
+                _ => {
+                    return Err(FhirPathError::evaluation_error(
+                        crate::core::error_code::FP0055,
+                        format!(
+                            "Cannot convert {} to string for join operation",
+                            value.type_name()
+                        ),
+                    ));
+                }
+            };
+            let separator = if index == 0 { "" } else { separator_str };
+            crate::evaluator::context::check_string_size(
+                joined
+                    .len()
+                    .saturating_add(separator.len())
+                    .saturating_add(text.len()),
+                max_string_bytes,
+            )?;
+            joined.push_str(separator);
+            joined.push_str(&text);
+        }
 
         Ok(EvaluationResult {
             value: crate::core::Collection::from(vec![FhirPathValue::string(joined)]),

@@ -452,6 +452,19 @@ pub trait PureFunctionEvaluator: Send + Sync {
         self.evaluate_sync(input, args.to_vec())
     }
 
+    /// Evaluate with optional item and UTF-8 byte ceilings (`usize::MAX`
+    /// means unlimited). Functions with expanding outputs may stop early.
+    /// The evaluator checks returned values for all implementations.
+    fn evaluate_sync_with_limits(
+        &self,
+        input: Collection,
+        args: &[Collection],
+        _max_items: usize,
+        _max_string_bytes: usize,
+    ) -> Result<EvaluationResult> {
+        self.evaluate_sync_borrowed(input, args)
+    }
+
     /// Evaluate the function with pre-evaluated arguments
     /// - input: The input collection that the function operates on
     /// - args: Pre-evaluated function arguments (each Collection is one argument)
@@ -460,6 +473,21 @@ pub trait PureFunctionEvaluator: Send + Sync {
 
     /// Get metadata for this function
     fn metadata(&self) -> &FunctionMetadata;
+}
+
+pub(crate) fn evaluate_prepared(
+    function: &dyn PureFunctionEvaluator,
+    input: Collection,
+    args: &[Collection],
+    limits: super::context::ValueLimits,
+) -> Result<EvaluationResult> {
+    if limits.is_enabled() {
+        for arg in args {
+            limits.check_values(arg)?;
+        }
+        return function.evaluate_sync_with_limits(input, args, limits.items, limits.string_bytes);
+    }
+    function.evaluate_sync_borrowed(input, args)
 }
 
 /// Provider-dependent pure function evaluator trait for functions that need providers
