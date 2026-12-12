@@ -1162,7 +1162,7 @@ impl Evaluator {
                             &property_type_info,
                         ));
                     } else {
-                        // Use atomic-ehr pattern: detect choice values first
+                        // Only try type suffixes when the model has no exact element.
                         let choice_results = if is_declared_element {
                             Vec::new()
                         } else {
@@ -1715,8 +1715,8 @@ impl Evaluator {
         matches!(self.model_provider.get_type(suffix).await, Ok(Some(_)))
     }
 
-    /// Detect choice type values using atomic-ehr pattern
-    /// This scans the JSON for properties starting with base name and validates them
+    /// Resolve a choice element by matching its base name and a valid FHIR type
+    /// suffix, including extension-only primitives such as `_valueDateTime`.
     async fn detect_choice_values(
         &self,
         json: &crate::core::node::FhirNode,
