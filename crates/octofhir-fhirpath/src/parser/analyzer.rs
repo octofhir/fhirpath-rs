@@ -660,6 +660,23 @@ impl SemanticAnalyzer {
         }
     }
 
+    /// Both boundary functions return a singleton of the input type. Integer
+    /// and Long promote to Decimal. A dynamic choice has no provable type.
+    fn boundary_metadata(&self, input: Option<&TypeInfo>) -> AnalysisMetadata {
+        let Some(input) = input else {
+            return AnalysisMetadata::new();
+        };
+        match self.operand_type(input) {
+            Some("Integer" | "Long") => system_metadata("Decimal"),
+            Some("Decimal" | "Quantity" | "Date" | "DateTime" | "Time") => {
+                let mut result = input.clone();
+                result.singleton = Some(true);
+                AnalysisMetadata::with_type_info(result)
+            }
+            _ => AnalysisMetadata::new(),
+        }
+    }
+
     /// Resolve the arithmetic overload after both operands have been analyzed
     /// in the caller's scope. Empty and dynamic inputs are checked at runtime.
     async fn analyze_binary_operation(
@@ -870,6 +887,9 @@ impl SemanticAnalyzer {
             }
         }
 
+        let boundary_result = matches!(func_call.name.as_str(), "lowBoundary" | "highBoundary")
+            .then(|| self.boundary_metadata(self.input_type.as_ref()));
+
         // Analyze function arguments recursively with isolated parameter scopes
         for arg in func_call.arguments.iter() {
             let prev_chain_head = self.is_chain_head;
@@ -880,6 +900,11 @@ impl SemanticAnalyzer {
             // Restore scopes so parameters don't collide
             self.var_scopes = snapshot;
             self.is_chain_head = prev_chain_head;
+        }
+
+        if let Some(result) = boundary_result {
+            self.input_type = result.type_info.clone();
+            return Ok(result);
         }
 
         // defineVariable-specific semantic checks: add variable to current scope when name is literal
@@ -1123,6 +1148,13 @@ impl SemanticAnalyzer {
                     related: vec![],
                 });
             }
+        }
+
+        if matches!(method_call.method.as_str(), "lowBoundary" | "highBoundary") {
+            let result = self.boundary_metadata(object_metadata.type_info.as_ref());
+            self.input_type = result.type_info.clone();
+            self.is_chain_head = prev_chain_head;
+            return Ok(result);
         }
 
         self.input_type = match method_call.method.as_str() {

@@ -135,19 +135,25 @@ async fn arithmetic_suites_reject_only_semantically_invalid_overloads() {
             "testQuantityArithmetic",
             "testMinus",
             "testConcatenate",
+            "LowBoundary",
+            "HighBoundary",
         ] {
             let suite: fhirpath_dev_tools::TestSuite =
                 serde_json::from_slice(&std::fs::read(base.join(format!("{group}.json"))).unwrap())
                     .unwrap();
             for case in suite.tests {
-                let resource: serde_json::Value = serde_json::from_slice(
-                    &std::fs::read(base.join("input").join(case.inputfile.unwrap())).unwrap(),
-                )
-                .unwrap();
-                let root = model
-                    .get_type(resource["resourceType"].as_str().unwrap())
-                    .await
+                let root = if let Some(inputfile) = case.inputfile {
+                    let resource: serde_json::Value = serde_json::from_slice(
+                        &std::fs::read(base.join("input").join(inputfile)).unwrap(),
+                    )
                     .unwrap();
+                    model
+                        .get_type(resource["resourceType"].as_str().unwrap())
+                        .await
+                        .unwrap()
+                } else {
+                    None
+                };
                 let result =
                     parse_with_semantic_analysis(&case.expression, model.clone(), root).await;
                 let rejected = result
@@ -164,5 +170,65 @@ async fn arithmetic_suites_reject_only_semantically_invalid_overloads() {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+}
+
+#[tokio::test]
+async fn boundary_methods_preserve_operand_types_for_arithmetic() {
+    for version in [ModelFhirVersion::R5, ModelFhirVersion::R6] {
+        let model = Arc::new(EmbeddedSchemaProvider::new(version));
+        let root = model.get_type("Patient").await.unwrap();
+        for (expression, code) in [
+            ("@2014.lowBoundary(6) + 1", "FP0082"),
+            ("@2014.highBoundary(6) + 1", "FP0082"),
+            ("Patient.birthDate.highBoundary(6) + 1", "FP0082"),
+            ("@2014-01-01T08.lowBoundary(17) + 1", "FP0082"),
+            ("@T10:30.highBoundary(9) + 1", "FP0082"),
+            ("1.highBoundary(0) + true", "FP0009"),
+            ("1 'mg'.lowBoundary(2) + false", "FP0009"),
+        ] {
+            let result =
+                parse_with_semantic_analysis(expression, model.clone(), root.clone()).await;
+            assert!(
+                result
+                    .analysis
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.code.code == code),
+                "{expression}: {:?}",
+                result.analysis.diagnostics
+            );
+        }
+        let date = model.get_type("date").await.unwrap();
+        for expression in ["lowBoundary(6) + 1", "highBoundary(6) + 1"] {
+            let result =
+                parse_with_semantic_analysis(expression, model.clone(), date.clone()).await;
+            assert!(
+                result
+                    .analysis
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.code.code == "FP0082"),
+                "{expression}: {:?}",
+                result.analysis.diagnostics
+            );
+        }
+        for expression in [
+            "@2014.lowBoundary(6) + 1 month",
+            "@2014.highBoundary(6) + 1 day",
+            "Patient.birthDate.lowBoundary(6) + 1 month",
+            "@T10:30.highBoundary(9) + 1 minute",
+            "1.highBoundary(0) + 1",
+            "1 'mg'.lowBoundary(2) + 2 'mg'",
+            "{}.highBoundary() + 1",
+        ] {
+            let result =
+                parse_with_semantic_analysis(expression, model.clone(), root.clone()).await;
+            assert!(
+                result.analysis.success,
+                "{expression}: {:?}",
+                result.analysis.diagnostics
+            );
+        }
     }
 }
