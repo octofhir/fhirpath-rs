@@ -8,7 +8,7 @@ use octofhir_ucum::{EvalResult, evaluate, parse_expression};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use std::borrow::Cow;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 /// Parse a string into a Quantity according to FHIRPath rules used by convertsToQuantity()/toQuantity().
 ///
@@ -19,65 +19,30 @@ use std::sync::Arc;
 ///
 /// Notably, unquoted UCUM abbreviations like "wk" or "mo" are NOT accepted as calendar words.
 pub fn parse_string_to_quantity_value(s: &str) -> Option<FhirPathValue> {
-    let trimmed = s.trim();
-
-    // 1) Plain number → unitless quantity
-    if let Some(dec) = crate::core::value::utils::decimal_from_text(trimmed) {
-        return Some(FhirPathValue::quantity_with_components(
-            dec,
-            Some("1".to_string()),
-            None,
-            None,
+    // FHIRPath permits zero spaces before the unit. Match the whole string
+    // before parsing the decimal so JSON number syntax (e.g. 1e2) cannot leak in.
+    static QUANTITY: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"\A([+-]?[0-9]+(?:\.[0-9]+)?)\s*(?:'([^']+)'|([a-zA-Z]+))?\z")
+            .expect("valid FHIRPath quantity conversion pattern")
+    });
+    let parts = QUANTITY.captures(s.trim())?;
+    let amount = crate::core::value::utils::decimal_from_text(&parts[1])?;
+    if let Some(unit) = parts.get(2) {
+        return Some(FhirPathValue::quoted_quantity(
+            amount,
+            Some(unit.as_str().to_owned()),
         ));
     }
-
-    // 2) Split into two parts (number and unit)
-    let mut parts = trimmed.split_whitespace();
-    let num = parts.next()?;
-    let unit_part = parts.next()?;
-    // There should be exactly 2 parts
-    if parts.next().is_some() {
-        return None;
+    if let Some(keyword) = parts.get(3) {
+        let calendar = CalendarUnit::from_keyword(&keyword.as_str().to_ascii_lowercase())?;
+        return Some(FhirPathValue::calendar_quantity(amount, calendar));
     }
-
-    // Parse number first
-    let dec = crate::core::value::utils::decimal_from_text(num)?;
-
-    // Quoted UCUM: '<unit>'
-    if unit_part.len() >= 2 && unit_part.starts_with('\'') && unit_part.ends_with('\'') {
-        let inner = &unit_part[1..unit_part.len() - 1];
-        return Some(FhirPathValue::quoted_quantity(dec, Some(inner.to_string())));
-    }
-
-    // Calendar words (full words only; no UCUM abbreviations like wk, mo, a)
-    let unit_lc = unit_part.to_ascii_lowercase();
-    // Accept singular/plural full words only
-    let accepted = [
-        "millisecond",
-        "milliseconds",
-        "second",
-        "seconds",
-        "minute",
-        "minutes",
-        "hour",
-        "hours",
-        "day",
-        "days",
-        "week",
-        "weeks",
-        "month",
-        "months",
-        "year",
-        "years",
-    ];
-
-    if accepted.contains(&unit_lc.as_str())
-        && let Some(cal) = CalendarUnit::from_str(&unit_lc)
-    {
-        return Some(FhirPathValue::calendar_quantity(dec, cal));
-    }
-
-    None
+    Some(FhirPathValue::quantity_with_components(
+        amount,
+        Some("1".to_string()),
+        None,
+        None,
+    ))
 }
 
 fn normalize_ucum_unit(unit: &str) -> Cow<'_, str> {

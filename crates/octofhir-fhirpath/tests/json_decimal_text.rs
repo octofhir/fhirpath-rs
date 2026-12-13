@@ -141,3 +141,44 @@ async fn invalid_quantity_amounts_stay_navigable_and_never_become_zero() {
         );
     }
 }
+
+#[tokio::test]
+async fn quantity_conversions_accept_adjacent_units_and_keep_decimal_scale() {
+    for expr in [
+        r"'+0.10\'mg\''.toQuantity().value.lowBoundary() = 0.095",
+        r"'1000\'mg\''.toQuantity('g') = 1 'g'",
+        r"'1000\'mg\''.convertsToQuantity('g')",
+        "'-2days'.toQuantity() = -2 days",
+        "'4weeks'.convertsToQuantity()",
+    ] {
+        let result = evaluate(expr).await;
+        assert_eq!(
+            result.first().map(FhirPathValue::to_json_value),
+            Some(json!(true)),
+            "{expr}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn invalid_quantity_strings_fail_both_conversions() {
+    for literal in [
+        r"1 \'\'",
+        r"1 \'mg\'\'kg\'",
+        "1e2",
+        "1.",
+        ".1",
+        "1wk",
+        "1 mg",
+    ] {
+        let input = format!("'{literal}'");
+        let result = evaluate(&format!("{input}.toQuantity()")).await;
+        assert!(result.is_empty(), "{input}");
+        let result = evaluate(&format!("{input}.convertsToQuantity()")).await;
+        assert_eq!(
+            result.first().map(FhirPathValue::to_json_value),
+            Some(json!(false)),
+            "{input}"
+        );
+    }
+}
