@@ -8,6 +8,11 @@ the ordinary test runner disagreed with the recorded expectation, even
 where HL7 also allows a different resource limit. These results are
 separate from the standard conformance run.
 
+The [13 December snapshot](README.md#snapshot-comparison) kept all 51 stress
+cases and their inputs unchanged in each version. The results below remain
+from the 10 December snapshot. The 13 December update ran only the standard
+suites.
+
 After [the overflow fix](https://github.com/octofhir/fhirpath-rs/commit/756d40b500c7017b4bd189abbbeece888491ecfa),
 the date addition, time addition and decimal square cases were rerun in both
 versions. A second targeted run covered the integer and decimal power cases

@@ -1,0 +1,80 @@
+{
+  "name": "testContentReference",
+  "description": "An element reached through a contentReference keeps its own cardinality: Questionnaire.item.item.linkId is a single value, so comparing it is not a possible collection",
+  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ 7872e11b347d9662703c3c2944ea2d53d9b387e4",
+  "fhirVersion": "r6",
+  "tests": [
+    {
+      "name": "testContentReference1",
+      "expression": "Questionnaire.item.item.where(linkId = '1.1').exists()",
+      "input": null,
+      "inputfile": "questionnaire-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testContentReference"
+      ],
+      "testing": "where",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testContentReference2",
+      "expression": "Questionnaire.item.item.item.where(linkId = '1.1.1').exists()",
+      "input": null,
+      "inputfile": "questionnaire-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testContentReference"
+      ],
+      "testing": "where",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "testContentReference3",
+      "expression": "linkId = '1.1'",
+      "input": null,
+      "inputfile": "questionnaire-example.json",
+      "expected": [
+        true
+      ],
+      "tags": [
+        "official-r6",
+        "testContentReference"
+      ],
+      "description": "checked with the nested item as the focus, so linkId is found through the contentReference",
+      "testing": "where",
+      "context": "Questionnaire.item.item.where(linkId = '1.1')",
+      "contextType": "Questionnaire.item.item",
+      "outputTypes": [
+        "boolean"
+      ],
+      "outputs": [
+        {
+          "type": "boolean",
+          "value": "true"
+        }
+      ]
+    }
+  ]
+}

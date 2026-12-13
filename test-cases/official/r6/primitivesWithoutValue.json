@@ -1,7 +1,7 @@
 {
   "name": "primitivesWithoutValue",
   "description": "FHIR primitive elements that carry extensions but no value (e.g. the data-absent-reason extension). Such an element is present in the tree, but it has no system value, so functions that need the value get an empty collection as input, and return empty (see hasValue()/getValue() in the FHIR spec)",
-  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ bde5d07950c72143c025919be776c4b2938649f4",
+  "source": "fhir-test-cases r6/fhirpath/tests-fhir-r6.xml @ 7872e11b347d9662703c3c2944ea2d53d9b387e4",
   "fhirVersion": "r6",
   "tests": [
     {

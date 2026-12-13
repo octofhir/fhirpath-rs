@@ -7,8 +7,14 @@ the document extensions. `just test-coverage` remains a separate curated gate.
 
 ## Snapshot differences
 
+The [13 December 2026 snapshot](https://github.com/FHIR/fhir-test-cases/commit/7872e11b347d9662703c3c2944ea2d53d9b387e4)
+adds eight temporal boundary cases and three nested `Questionnaire.item` cases
+per version. All 22 additions passed. The [comparison of both runs](https://github.com/octofhir/fhirpath-rs/blob/main/test-cases/official/README.md#snapshot-comparison)
+shows 1,828 passes in 1,885 executed R5 cases and 1,824 in 1,881 executed R6
+cases. The earlier mismatches and input errors remain unchanged.
+
 The [10 December 2026 snapshot](https://github.com/FHIR/fhir-test-cases/commit/bde5d07950c72143c025919be776c4b2938649f4)
-adds tests covering large exponents, quantity arithmetic, type names and result types.
+added tests covering large exponents, quantity arithmetic, type names and result types.
 The type-name and result-type cases now pass in both versions. The generated
 R5 and R6 reports list each failure. The 51 stress cases per version run
 separately in bounded processes via `just test-official-stress`.
@@ -19,12 +25,12 @@ Every mismatch and error still counts against the pass rate.
 
 | Cases | Engine behavior and specification |
 |---|---|
-| `HighBoundaryDateMonth`, `LowBoundaryDateMonth` | A Date boundary remains Date; the snapshot labels the result dateTime. See [boundaries](https://build.fhir.org/ig/HL7/FHIRPath/#lowboundaryprecision-integer-decimal-quantity-date-datetime-time). |
-| `testDistinct29`, `testDistinct36` | False **or empty** equality means distinct, including dates of different precisions. See [distinct](https://build.fhir.org/ig/HL7/FHIRPath/#distinct--collection). |
-| `testGreaterThan29`, `testLessOrEqual28`, `testLessThan29` | Calendar-to-calendar quantities use the specified conversion factors. See [comparison](https://build.fhir.org/ig/HL7/FHIRPath/#comparison). |
-| `testQuantityArithmetic30`, `34–39`, `42–45` | Calendar years and months need explicit conversion before addition. A plain number has the dimensionless unit `1`. See [addition](https://build.fhir.org/ig/HL7/FHIRPath/#-addition). |
-| `testQuantityArithmetic54–56` | Comparing quantities of incompatible dimensions returns empty. See [quantity equality](https://build.fhir.org/ig/HL7/FHIRPath/#quantity-equality). |
-| `testSystemQuantity16` | Adding a calendar duration and a UCUM duration yields calendar units. See [addition](https://build.fhir.org/ig/HL7/FHIRPath/#-addition). |
+| `HighBoundaryDateMonth`, `LowBoundaryDateMonth` | The snapshot expects dateTime for the year-month boundary of a Date. The engine preserves the input type, as specified for [lowBoundary](https://build.fhir.org/ig/HL7/FHIRPath/en/index.html#lowboundaryprecision-integer-decimal--quantity--date--datetime--time) and [highBoundary](https://build.fhir.org/ig/HL7/FHIRPath/en/index.html#highboundaryprecision-integer-decimal--quantity--date--datetime--time). |
+| `testDistinct29`, `testDistinct36` | False **or empty** equality means distinct, including dates of different precisions. See [distinct](https://build.fhir.org/ig/HL7/FHIRPath/en/index.html#distinct--collection). |
+| `testGreaterThan29`, `testLessOrEqual28`, `testLessThan29` | Calendar-to-calendar quantities use the specified conversion factors. See [comparison](https://build.fhir.org/ig/HL7/FHIRPath/en/index.html#comparison). |
+| `testQuantityArithmetic30`, `34–39`, `42–45` | Calendar years and months need explicit conversion before addition. A plain number has the dimensionless unit `1`. See [addition](https://build.fhir.org/ig/HL7/FHIRPath/en/index.html#-addition). |
+| `testQuantityArithmetic54–56` | Comparing quantities of incompatible dimensions returns empty. See [quantity equality](https://build.fhir.org/ig/HL7/FHIRPath/en/index.html#quantity-equality). |
+| `testSystemQuantity16` | Adding a calendar duration and a UCUM duration yields calendar units. See [addition](https://build.fhir.org/ig/HL7/FHIRPath/en/index.html#-addition). |
 | `testSystemQuantity19–20` | The expression `'1 year'.toQuantity()` preserves the calendar keyword. The snapshot expects UCUM `a` and describes this interpretation as under discussion. |
 | `testLargeExponents` | The shared JSON input contains numbers outside the supported Decimal range. All 33 cases report a load error before expression evaluation. |
 
@@ -35,6 +41,14 @@ identified from the failure returned by the JSON parser. Reports and `FHIRPATH_F
 difference, including suite-loading errors. It does not turn known failures green.
 HTTP terminology failures are real run errors, not automatically classified as
 snapshot differences; rerun with an available terminology service.
+
+### Hour precision
+
+The passing counts include two cases per version, `HighBoundaryDateTimeMillisecond1`
+and `HighBoundaryDateTimeMillisecond3`, where the engine matches the snapshot but
+differs from the [FHIRPath highBoundary example](https://build.fhir.org/ig/HL7/FHIRPath/en/index.html#highboundaryprecision-integer-decimal--quantity--date--datetime--time).
+For an hour-only dateTime, the current engine and those tests use minute 00
+at the upper boundary. The specification example uses minute 59.
 
 ## Server searches
 

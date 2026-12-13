@@ -112,5 +112,5 @@ The engine passed **100.0% of the cases in this report**, including any skipped 
 
 ---
 
-*Report generated on: 2026-12-13 15:51:08*
+*Report generated on: 2026-12-13 15:53:32*
 *Command: `just test-coverage` or `cargo run --package fhirpath-dev-tools --bin test-coverage -- --min-tests 1291`*

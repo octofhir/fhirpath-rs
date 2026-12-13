@@ -3,7 +3,7 @@
 Unmodified copies of the HL7 test suites from
 [fhir-test-cases](https://github.com/FHIR/fhir-test-cases), converted to the JSON
 suite format the dev-tools runners read. The `source` field of every suite records the
-upstream file and commit. The current snapshot is [bde5d079, 10 December 2026](https://github.com/FHIR/fhir-test-cases/commit/bde5d07950c72143c025919be776c4b2938649f4).
+upstream file and commit. The current snapshot is [7872e11b, 13 December 2026](https://github.com/FHIR/fhir-test-cases/commit/7872e11b347d9662703c3c2944ea2d53d9b387e4).
 
 ```
 official/
@@ -18,6 +18,26 @@ official/
   converted by `convert-fhir-xml` against that version's schemas. `ccda.json` is upstream
   `r5/ccda.xml` read by `fml xml read` (fml-rs) over the CDA logical model
   (hl7.cda.uv.core 2.0.3-sd), with `resourceType` added; the same file is in `test-cases/input`.
+
+## Snapshot comparison
+
+The [13 December 2026 snapshot](https://github.com/FHIR/fhir-test-cases/commit/7872e11b347d9662703c3c2944ea2d53d9b387e4)
+adds eleven cases per FHIR version to the [10 December snapshot](https://github.com/FHIR/fhir-test-cases/commit/bde5d07950c72143c025919be776c4b2938649f4).
+Eight check time and dateTime precision in `lowBoundary()` and `highBoundary()`.
+Three check the `linkId` of nested `Questionnaire.item` elements reached through
+a content reference. All 22 additions passed.
+
+The same engine ran both snapshots. All 3,846 earlier cases retained their
+expressions, expectations and other test data. The same 24 mismatches and 33
+input errors remain in each version. Each standard run excludes 51 stress
+cases from its executed count.
+
+| Snapshot | Suite report | Total | Executed | Passed | Mismatches | Errors | Stress |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 10 December | [R5](https://github.com/octofhir/fhirpath-rs/blob/8d2c913482210ada16fc622eba4d136d841b62c3/TEST_COVERAGE_OFFICIAL_R5.md) | 1,925 | 1,874 | 1,817 | 24 | 33 | 51 |
+| 13 December | [R5](../../TEST_COVERAGE_OFFICIAL_R5.md) | 1,936 | 1,885 | 1,828 | 24 | 33 | 51 |
+| 10 December | [R6](https://github.com/octofhir/fhirpath-rs/blob/8d2c913482210ada16fc622eba4d136d841b62c3/TEST_COVERAGE_OFFICIAL_R6.md) | 1,921 | 1,870 | 1,813 | 24 | 33 | 51 |
+| 13 December | [R6](../../TEST_COVERAGE_OFFICIAL_R6.md) | 1,932 | 1,881 | 1,824 | 24 | 33 | 51 |
 
 ## Running
 
