@@ -113,12 +113,73 @@ impl ResolveFunctionEvaluator {
         None
     }
 
+    /// A fragment belongs to the entry that owns the Reference. Flattening
+    /// `entry.resource.device` can put identical "#id" references from distinct
+    /// entries in the same collection, so the string alone cannot be a key.
+    fn bundle_fragment(
+        &self,
+        bundle: &FhirNode,
+        reference: &FhirNode,
+        context: &EvaluationContext,
+    ) -> Option<FhirNode> {
+        let marker = format!("bundle-fragments:{}", bundle.identity()?);
+        let key = format!("{marker}:{}", reference.identity()?);
+        let cache = context.resolved_nodes().pin();
+        if cache.get(&marker).is_none() {
+            let mut bundles = vec![bundle];
+            let mut stack = Vec::new();
+            while let Some(current) = bundles.pop() {
+                for entry in current["entry"].as_array().unwrap_or_default() {
+                    let resource = &entry["resource"];
+                    if resource["resourceType"].as_str() == Some("Bundle") {
+                        bundles.push(resource);
+                        continue;
+                    }
+                    let Some(contained) = resource["contained"].as_array() else {
+                        continue;
+                    };
+                    let targets: std::collections::HashMap<_, _> = contained
+                        .iter()
+                        .filter_map(|item| Some((item["id"].as_str()?, item)))
+                        .collect();
+                    stack.push(resource);
+                    while let Some(node) = stack.pop() {
+                        if let Some(items) = node.as_array() {
+                            stack.extend(items);
+                            continue;
+                        }
+                        if let Some(id) =
+                            node["reference"].as_str().and_then(|r| r.strip_prefix('#'))
+                            && let Some(&target) = targets.get(id)
+                            && let Some(identity) = node.identity()
+                        {
+                            cache.insert(format!("{marker}:{identity}"), target.clone());
+                        }
+                        stack.extend(node.entries().map(|(_, child)| child));
+                    }
+                }
+            }
+            // Keep the tree alive as long as we use allocation identities.
+            cache.insert(marker, bundle.clone());
+        }
+        cache.get(&key).cloned()
+    }
+
     /// Resolve reference within the current resource tree
     fn resolve_reference_in_tree(
         &self,
         reference: &str,
+        source: &FhirPathValue,
         context: &EvaluationContext,
     ) -> Option<FhirNode> {
+        if reference.starts_with('#')
+            && let FhirPathValue::Resource(node, ..) = source
+            && let Some(FhirPathValue::Resource(root, ..)) = context.root_resource_value()
+            && root["resourceType"].as_str() == Some("Bundle")
+        {
+            return self.bundle_fragment(&root, node, context);
+        }
+
         // Build cache key based on reference form
         let cache_key = if let Some(stripped) = reference.strip_prefix('#') {
             format!("contained:{}", stripped)
@@ -271,7 +332,8 @@ impl ProviderPureFunctionEvaluator for ResolveFunctionEvaluator {
         for value in &input {
             if let Some(reference_string) = self.extract_reference(value) {
                 // Resolve reference within the current resource tree
-                let resolved_json = self.resolve_reference_in_tree(&reference_string, context);
+                let resolved_json =
+                    self.resolve_reference_in_tree(&reference_string, value, context);
 
                 // If tree-based resolution fails, try server provider as fallback
                 let resolved_json = match resolved_json {
