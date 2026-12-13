@@ -5,9 +5,8 @@
 use std::sync::Arc;
 
 use rust_decimal::Decimal;
-use rust_decimal::prelude::*;
 
-use crate::core::error_code::{FP0053, FP0054, FP0055, FP0056, FP0057};
+use crate::core::error_code::{FP0053, FP0054, FP0055, FP0056};
 use crate::core::{Collection, FhirPathError, FhirPathValue, Result};
 use crate::evaluator::EvaluationResult;
 use crate::evaluator::function_registry::{
@@ -15,8 +14,8 @@ use crate::evaluator::function_registry::{
     FunctionParameter, FunctionSignature, NullPropagationStrategy, PureFunctionEvaluator,
 };
 use crate::evaluator::functions::boundary_utils::{
-    BoundaryKind, NumericBoundaryError, compute_date_boundary, compute_datetime_boundary,
-    compute_numeric_boundaries, compute_source_numeric_boundaries, compute_time_boundary,
+    BoundaryKind, NumericBoundaryError, boundary_precision, compute_date_boundary,
+    compute_datetime_boundary, compute_numeric_boundary, compute_time_boundary,
     resolve_date_precision, resolve_datetime_precision, resolve_time_precision,
 };
 
@@ -101,43 +100,29 @@ impl PureFunctionEvaluator for LowBoundaryFunctionEvaluator {
                 ));
             }
 
-            Some(match &arg[0] {
-                FhirPathValue::Integer(i, _, _) => *i as i32,
-                FhirPathValue::Decimal(d, _, _) => d.to_i32().ok_or_else(|| {
-                    FhirPathError::evaluation_error(
-                        FP0057,
-                        "precision argument must be an integer value".to_string(),
-                    )
-                })?,
-                other => {
-                    return Err(FhirPathError::evaluation_error(
-                        FP0055,
-                        format!(
-                            "precision argument must be Integer or Decimal, got {}",
-                            other.type_name()
-                        ),
-                    ));
-                }
-            })
+            let Some(precision) = boundary_precision(&arg[0])? else {
+                return Ok(EvaluationResult {
+                    value: Collection::empty(),
+                });
+            };
+            Some(precision)
         } else {
             None
         };
 
         let result = match &input[0] {
             FhirPathValue::Decimal(value, type_info, primitive) => {
-                match compute_source_numeric_boundaries(
+                match compute_numeric_boundary(
                     *value,
                     precision_value,
                     primitive.as_ref().and_then(|e| e.numeric_source.as_deref()),
+                    BoundaryKind::Low,
                 ) {
-                    Ok(boundary) => {
-                        let low = apply_requested_scale(boundary.low, boundary.requested_scale);
-                        FhirPathValue::Decimal(
-                            low,
-                            type_info.clone(),
-                            crate::core::types::computed_element(primitive),
-                        )
-                    }
+                    Ok(boundary) => FhirPathValue::Decimal(
+                        boundary,
+                        type_info.clone(),
+                        crate::core::types::computed_element(primitive),
+                    ),
                     Err(NumericBoundaryError::PrecisionOutOfRange) => {
                         return Ok(EvaluationResult {
                             value: Collection::empty(),
@@ -146,11 +131,13 @@ impl PureFunctionEvaluator for LowBoundaryFunctionEvaluator {
                 }
             }
             FhirPathValue::Integer(value, _, _) => {
-                match compute_numeric_boundaries(Decimal::from(*value), precision_value) {
-                    Ok(boundary) => {
-                        let low = apply_requested_scale(boundary.low, boundary.requested_scale);
-                        FhirPathValue::decimal(low)
-                    }
+                match compute_numeric_boundary(
+                    Decimal::from(*value),
+                    precision_value,
+                    None,
+                    BoundaryKind::Low,
+                ) {
+                    Ok(boundary) => FhirPathValue::decimal(boundary),
                     Err(NumericBoundaryError::PrecisionOutOfRange) => {
                         return Ok(EvaluationResult {
                             value: Collection::empty(),
@@ -167,16 +154,15 @@ impl PureFunctionEvaluator for LowBoundaryFunctionEvaluator {
                 calendar_unit,
                 type_info,
                 primitive_element,
-            } => match compute_source_numeric_boundaries(
+            } => match compute_numeric_boundary(
                 *value,
                 precision_value,
                 primitive_element
                     .as_ref()
                     .and_then(|e| e.numeric_source.as_deref()),
+                BoundaryKind::Low,
             ) {
-                Ok(boundary) => {
-                    let adjusted = apply_requested_scale(boundary.low, boundary.requested_scale);
-
+                Ok(adjusted) => {
                     // Ensure system field has default value for UCUM units when not already set
                     let resolved_system = if system.is_none() && ucum_unit.is_some() {
                         Some("http://unitsofmeasure.org".to_string())
@@ -325,14 +311,4 @@ impl PureFunctionEvaluator for LowBoundaryFunctionEvaluator {
     fn metadata(&self) -> &FunctionMetadata {
         &self.metadata
     }
-}
-
-fn apply_requested_scale(mut value: Decimal, requested: Option<u32>) -> Decimal {
-    if let Some(scale) = requested
-        && value.scale() < scale
-    {
-        // Increase the scale without changing the numeric value
-        value.rescale(scale);
-    }
-    value
 }

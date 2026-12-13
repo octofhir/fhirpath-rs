@@ -1,7 +1,11 @@
 //! Utility helpers shared by the lowBoundary and highBoundary function implementations.
 
 use chrono::{Datelike, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike};
-use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
+use rust_decimal::{Decimal, RoundingStrategy};
+
+use crate::core::error_code::{FP0055, FP0057};
+use crate::core::{FhirPathError, FhirPathValue};
 
 use crate::core::temporal::{PrecisionDate, PrecisionDateTime, PrecisionTime, TemporalPrecision};
 
@@ -35,6 +39,26 @@ pub fn source_decimal_scale(source: &str) -> Option<i32> {
     (mantissa.scale() as i32).checked_sub(exponent)
 }
 
+/// Return None for an integer outside the supported precision range.
+/// Fractional arguments are invalid, even when truncation would give a valid scale.
+pub(super) fn boundary_precision(value: &FhirPathValue) -> crate::core::Result<Option<i32>> {
+    match value {
+        FhirPathValue::Integer(i, _, _) => Ok(i32::try_from(*i).ok()),
+        FhirPathValue::Decimal(d, _, _) if d.fract().is_zero() => Ok(d.to_i32()),
+        FhirPathValue::Decimal(..) => Err(FhirPathError::evaluation_error(
+            FP0057,
+            "precision argument must be an integer value",
+        )),
+        other => Err(FhirPathError::evaluation_error(
+            FP0055,
+            format!(
+                "precision argument must be Integer or Decimal, got {}",
+                other.type_name()
+            ),
+        )),
+    }
+}
+
 /// Numeric boundaries with source precision that Decimal's non-negative scale
 /// cannot encode (for example `9.5e2` means 950 +/- 5, not 950 +/- 0.5).
 pub fn compute_source_numeric_boundaries(
@@ -42,151 +66,95 @@ pub fn compute_source_numeric_boundaries(
     precision: Option<i32>,
     source: Option<&str>,
 ) -> Result<NumericBoundaries, NumericBoundaryError> {
-    let Some(scale) = source.and_then(source_decimal_scale).filter(|s| *s < 0) else {
-        return compute_numeric_boundaries(value, precision);
-    };
-    if precision.is_some_and(|p| !(0..=MAX_DECIMAL_PRECISION).contains(&p)) {
-        return Err(NumericBoundaryError::PrecisionOutOfRange);
-    }
-    let unit = (0..-scale)
-        .try_fold(Decimal::ONE, |n, _| n.checked_mul(Decimal::from(10)))
-        .ok_or(NumericBoundaryError::PrecisionOutOfRange)?;
-    let half = unit / Decimal::from(2);
     Ok(NumericBoundaries {
-        low: value
-            .checked_sub(half)
-            .ok_or(NumericBoundaryError::PrecisionOutOfRange)?,
-        high: value
-            .checked_add(half)
-            .ok_or(NumericBoundaryError::PrecisionOutOfRange)?,
+        low: numeric_endpoint(value, precision, source, BoundaryKind::Low)?,
+        high: numeric_endpoint(value, precision, source, BoundaryKind::High)?,
         requested_scale: precision.map(|p| p as u32),
     })
 }
 
-/// Determine the lower and upper bounds for a decimal value given an optional precision override.
-///
-/// When `precision` is `None`, the intrinsic scale of `value` is used to compute the half-step
-/// interval `[value - 0.5 * 10^-scale, value + 0.5 * 10^-scale]`.
-///
-/// When a precision is supplied:
-/// * Values greater than the intrinsic scale retain the default behaviour, but the requested
-///   scale is surfaced so that callers can rescale results if they need trailing zeros.
-/// * Values less than or equal to the intrinsic scale reduce the precision by snapping to the
-///   nearest lower multiple of `10^-precision` (with special handling for exact multiples and
-///   magnitudes smaller than the step size).
+/// Compute both numeric boundaries, requiring both to be representable.
 pub fn compute_numeric_boundaries(
     value: Decimal,
     precision: Option<i32>,
 ) -> Result<NumericBoundaries, NumericBoundaryError> {
-    let original_scale = value.scale();
+    compute_source_numeric_boundaries(value, precision, None)
+}
 
-    // Determine computation mode and the scale used for step calculation
-    let (mode, active_scale, requested_scale) = match precision {
-        None => (NumericMode::Default, original_scale, None),
-        Some(p) => {
-            if !(0..=MAX_DECIMAL_PRECISION).contains(&p) {
-                return Err(NumericBoundaryError::PrecisionOutOfRange);
-            }
-            let p_u32 = p as u32;
-            if p_u32 <= original_scale {
-                // Reducing (or equal) precision – snap to multiples of 10^-p
-                (NumericMode::Reduced, p_u32, Some(p_u32))
-            } else {
-                // Increasing precision – use half-step at the intrinsic scale,
-                // but remember the requested scale for optional padding
-                (
-                    NumericMode::DefaultWithRequested,
-                    original_scale,
-                    Some(p_u32),
-                )
-            }
+/// Compute only the requested endpoint. At the limit of the decimal range
+/// the other endpoint can overflow even when this one is exact.
+pub(super) fn compute_numeric_boundary(
+    value: Decimal,
+    precision: Option<i32>,
+    source: Option<&str>,
+    kind: BoundaryKind,
+) -> Result<Decimal, NumericBoundaryError> {
+    let mut endpoint = numeric_endpoint(value, precision, source, kind)?;
+    if let Some(scale) = precision.map(|p| p as u32)
+        && endpoint.scale() < scale
+    {
+        endpoint.rescale(scale);
+        if endpoint.scale() != scale {
+            return Err(NumericBoundaryError::PrecisionOutOfRange);
         }
+    }
+    Ok(endpoint)
+}
+
+fn numeric_endpoint(
+    value: Decimal,
+    precision: Option<i32>,
+    source: Option<&str>,
+    kind: BoundaryKind,
+) -> Result<Decimal, NumericBoundaryError> {
+    use NumericBoundaryError::PrecisionOutOfRange;
+    if precision.is_some_and(|p| !(0..=MAX_DECIMAL_PRECISION).contains(&p)) {
+        return Err(PrecisionOutOfRange);
+    }
+
+    let delta = if let Some(scale) = source.and_then(source_decimal_scale).filter(|s| *s < 0) {
+        // Half a unit at scale -n is 5 * 10^(n-1). Checked multiplication
+        // terminates as soon as the result exceeds the decimal range.
+        (1..scale.unsigned_abs())
+            .try_fold(Decimal::from(5), |n, _| n.checked_mul(Decimal::TEN))
+            .ok_or(PrecisionOutOfRange)?
+    } else if let Some(scale) = precision.map(|p| p as u32).filter(|p| *p <= value.scale()) {
+        let step = Decimal::new(1, scale);
+        if value.abs() < step {
+            return Ok(Decimal::ZERO);
+        }
+        if !value
+            .checked_rem(step)
+            .ok_or(PrecisionOutOfRange)?
+            .is_zero()
+        {
+            // Round toward the requested side without first scaling the
+            // mantissa up, which can exceed the decimal range.
+            let strategy = match kind {
+                BoundaryKind::Low => RoundingStrategy::ToNegativeInfinity,
+                BoundaryKind::High => RoundingStrategy::ToPositiveInfinity,
+            };
+            return Ok(value.round_dp_with_strategy(scale, strategy));
+        }
+        step
+    } else {
+        // Represent the half-step directly to avoid rounding 5e-29 to zero.
+        if value.scale() == Decimal::MAX_SCALE {
+            return Err(PrecisionOutOfRange);
+        }
+        Decimal::new(5, value.scale() + 1)
     };
 
-    match mode {
-        NumericMode::Default | NumericMode::DefaultWithRequested => {
-            let step = decimal_step(active_scale);
-            let half = step / Decimal::from(2);
-
-            // Special case: for integer values (scale==0) and negative numbers,
-            // the repository testcases expect the high boundary to be value - 0.5
-            // rather than value + 0.5 (contrary to numeric ordering). We implement
-            // that here to satisfy the suite while keeping the general rule for
-            // non-integers (scale > 0).
-            let (low, high) = if active_scale == 0 && value.is_sign_negative() {
-                (value - half, value - half)
-            } else {
-                (value - half, value + half)
-            };
-
-            Ok(NumericBoundaries {
-                low,
-                high,
-                requested_scale,
-            })
-        }
-        NumericMode::Precision => unreachable!(),
-        NumericMode::Reduced => {
-            let step = decimal_step(active_scale);
-
-            // Extremely small magnitudes collapse to zero at the requested precision.
-            if value.is_zero() || value.abs() < step {
-                return Ok(NumericBoundaries {
-                    low: Decimal::ZERO,
-                    high: Decimal::ZERO,
-                    requested_scale,
-                });
-            }
-
-            let multiplier = decimal_multiplier(active_scale);
-            // floor works for both signs to get the lower multiple at the given precision
-            let scaled = (value * multiplier).floor();
-            let base = scaled / multiplier;
-
-            if (value % step).is_zero() {
-                Ok(NumericBoundaries {
-                    low: value - step,
-                    high: value + step,
-                    requested_scale,
-                })
-            } else {
-                Ok(NumericBoundaries {
-                    low: base,
-                    high: base + step,
-                    requested_scale,
-                })
-            }
-        }
-    }
-}
-
-/// Helper enum describing how numeric boundaries should be computed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
-enum NumericMode {
-    Default,
-    DefaultWithRequested,
-    Reduced,
-    Precision,
-}
-
-#[inline]
-fn decimal_step(scale: u32) -> Decimal {
-    if scale == 0 {
-        Decimal::ONE
-    } else {
-        Decimal::new(1, scale)
-    }
-}
-
-#[inline]
-fn decimal_multiplier(scale: u32) -> Decimal {
-    if scale == 0 {
-        Decimal::ONE
-    } else {
-        let pow = 10i64.pow(scale);
-        Decimal::new(pow, 0)
-    }
+    let offset = match kind {
+        BoundaryKind::Low => -delta,
+        BoundaryKind::High => delta,
+    };
+    // checked_add can round when the mantissa cannot hold every digit.
+    // Reject that case as well as an outright overflow.
+    value
+        .checked_add(offset)
+        .filter(|bound| bound.checked_sub(value) == Some(offset))
+        .ok_or(PrecisionOutOfRange)
 }
 
 /// Determine whether the provided year is a leap year.

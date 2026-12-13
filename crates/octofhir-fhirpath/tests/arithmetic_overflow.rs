@@ -213,3 +213,109 @@ async fn truncated_division_is_checked_before_converting_to_integer() {
         );
     }
 }
+
+#[tokio::test]
+async fn boundaries_distinguish_a_negative_operand_from_a_negated_result() {
+    let engine = test_engine().await;
+    let context = test_context();
+    for expression in [
+        "-120.highBoundary(2) = -120.5",
+        "(-120).highBoundary(2) = -119.5",
+        "(-120).lowBoundary(2) = -120.5",
+        "(-120 'mg').highBoundary(2) = -119.5 'mg'",
+        "(-120 'mg').lowBoundary(2) = -120.5 'mg'",
+        "(-1.587).highBoundary(2) = -1.58",
+        "(-1.587).lowBoundary(2) = -1.59",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert_eq!(
+            result.value.first().and_then(|v| v.as_boolean()),
+            Some(true),
+            "{expression}: {:?}",
+            result.value
+        );
+    }
+}
+
+#[tokio::test]
+async fn boundary_precision_cannot_wrap_into_a_valid_scale() {
+    let engine = test_engine().await;
+    let context = test_context();
+    for expression in [
+        "1.5.lowBoundary(4294967298L)",
+        "1.5.highBoundary(4294967298L)",
+        "1.5.highBoundary(-4294967294L)",
+        "1.5 'kg'.lowBoundary(999999999)",
+        "1.5 'kg'.highBoundary(-1)",
+        "@2024.highBoundary(4294967302L)",
+        "@T12.lowBoundary(4294967305L)",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert!(result.value.is_empty(), "{expression}: {:?}", result.value);
+    }
+    for expression in ["1.5.lowBoundary(2.8)", "1.highBoundary(-0.5)"] {
+        assert!(
+            engine.evaluate(expression, &context).await.is_err(),
+            "{expression}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn boundary_overflow_does_not_discard_the_representable_endpoint() {
+    use octofhir_fhirpath::FhirPathValue;
+    use rust_decimal::Decimal;
+    let engine = test_engine().await;
+    let context = test_context();
+    context.set_variable("maxDecimal".into(), FhirPathValue::decimal(Decimal::MAX));
+    context.set_variable("minDecimal".into(), FhirPathValue::decimal(Decimal::MIN));
+    context.set_variable("tiny".into(), FhirPathValue::decimal(Decimal::new(1, 28)));
+    for expression in [
+        "%maxDecimal.highBoundary(0)",
+        "%minDecimal.lowBoundary(0)",
+        "%maxDecimal.highBoundary()",
+        "%minDecimal.lowBoundary()",
+        // Both integers fit. Half a step in between would round away.
+        "(%maxDecimal - 1).highBoundary()",
+        "(%minDecimal + 1).lowBoundary()",
+        "%tiny.lowBoundary()",
+        "%tiny.highBoundary()",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert!(result.value.is_empty(), "{expression}: {:?}", result.value);
+    }
+    for expression in [
+        "%maxDecimal.lowBoundary(0) = (%maxDecimal - 1)",
+        "%minDecimal.highBoundary(0) = (%minDecimal + 1)",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert_eq!(
+            result.value.first().and_then(|v| v.as_boolean()),
+            Some(true),
+            "{expression}: {:?}",
+            result.value
+        );
+    }
+}
+
+#[test]
+fn paired_boundaries_require_two_exact_endpoints() {
+    use octofhir_fhirpath::evaluator::functions::boundary_utils::{
+        compute_numeric_boundaries, compute_source_numeric_boundaries,
+    };
+    use rust_decimal::Decimal;
+
+    for value in [Decimal::MAX, Decimal::MIN] {
+        assert!(compute_numeric_boundaries(value, Some(0)).is_err());
+    }
+
+    let bounds = compute_numeric_boundaries(Decimal::from(-120), Some(2)).unwrap();
+    assert_eq!(bounds.low, Decimal::new(-1205, 1));
+    assert_eq!(bounds.high, Decimal::new(-1195, 1));
+    assert_eq!(bounds.requested_scale, Some(2));
+
+    let bounds =
+        compute_source_numeric_boundaries(Decimal::from(950), None, Some("9.5e2")).unwrap();
+    assert_eq!(bounds.low, Decimal::from(945));
+    assert_eq!(bounds.high, Decimal::from(955));
+}
