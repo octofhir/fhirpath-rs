@@ -480,8 +480,7 @@ impl EvaluationContext {
 
     /// Get variable value using parent chain pattern
     pub fn get_variable(&self, name: &str) -> Option<FhirPathValue> {
-        // Check for root resource aliases first (cheap Arc clone instead of HashMap lookup)
-        // These are: $this, %resource, resource, %context, context
+        // The original focus is independent of the resource that owns it.
         if let Some(ref root) = self.root_resource {
             match name {
                 "this" => return Some(root.as_ref().clone()),
@@ -489,13 +488,6 @@ impl EvaluationContext {
                     if matches!(root.as_ref(), FhirPathValue::Resource(_, _, _)) {
                         return Some(root.as_ref().clone());
                     }
-                }
-                // %resource is the resource the focus is in. Backbone elements and untyped
-                // objects are carried as `Resource` values too, so only a root that names its
-                // `resourceType` is one; an element focus (a validator running an element's
-                // invariant) resolves through the host's variables below.
-                "resource" | "%resource" if is_resource_value(root) => {
-                    return Some(root.as_ref().clone());
                 }
                 _ => {}
             }
@@ -528,9 +520,14 @@ impl EvaluationContext {
             return Some(root.as_ref().clone());
         }
 
-        // Without a host-given %resource, an element focus is in the top-level resource.
+        // Host and prepared owner bindings take precedence, including when
+        // an invariant's focus is itself a nested resource. An ordinary
+        // evaluation on a standalone resource still uses that resource.
         if matches!(name, "resource" | "%resource") {
-            return self.get_variable("rootResource").filter(is_resource_value);
+            return self
+                .root_resource_value()
+                .filter(is_resource_value)
+                .or_else(|| self.get_variable("rootResource").filter(is_resource_value));
         }
 
         None

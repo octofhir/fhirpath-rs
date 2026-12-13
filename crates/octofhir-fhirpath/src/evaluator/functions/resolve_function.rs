@@ -172,12 +172,22 @@ impl ResolveFunctionEvaluator {
         source: &FhirPathValue,
         context: &EvaluationContext,
     ) -> Option<FhirNode> {
-        if reference.starts_with('#')
-            && let FhirPathValue::Resource(node, ..) = source
-            && let Some(FhirPathValue::Resource(root, ..)) = context.root_resource_value()
+        if let Some(id) = reference.strip_prefix('#')
+            && let Some(FhirPathValue::Resource(root, ..)) = context.get_variable("%rootResource")
             && root["resourceType"].as_str() == Some("Bundle")
         {
-            return self.bundle_fragment(&root, node, context);
+            if let FhirPathValue::Resource(node, ..) = source
+                && let Some(target) = self.bundle_fragment(&root, node, context)
+            {
+                return Some(target);
+            }
+            // A caller can supply an entry as a separate tree, or a primitive
+            // reference string with no object identity. Search only that local
+            // focus. The shared id-only cache would mix different entries.
+            return self.resolve_contained_reference_from_json(
+                context.root_resource_value()?.unwrap_json()?,
+                id,
+            );
         }
 
         // Build cache key based on reference form

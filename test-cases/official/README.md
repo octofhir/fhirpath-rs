@@ -39,6 +39,25 @@ cases from its executed count.
 | 10 December | [R6](https://github.com/octofhir/fhirpath-rs/blob/8d2c913482210ada16fc622eba4d136d841b62c3/TEST_COVERAGE_OFFICIAL_R6.md) | 1,921 | 1,870 | 1,813 | 24 | 33 | 51 |
 | 13 December | [R6](../../TEST_COVERAGE_OFFICIAL_R6.md) | 1,932 | 1,881 | 1,824 | 24 | 33 | 51 |
 
+## R4 validator invariants
+
+These regression tests exercise expressions from the HL7 validator corpus.
+They are separate from the R5 and R6 FHIRPath suite counts above.
+
+```sh
+cargo test --locked -p octofhir-fhirpath --test bundle_fragments --test resource_scope
+```
+
+- [Bundle fragment resolution](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-resolve-deep-profile.json)
+  checks that every Observation can resolve its Device. A `#local` reference
+  must resolve inside its own entry, including when two entries use the same ID.
+- [Bundle entry](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-invariant-profile.json)
+  and [contained resource](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/contained-invariant-profile.json)
+  constraints distinguish `%context`, `%resource` and `%rootResource`. On
+  `Patient.contained`, the owner is the Patient. On the contained
+  Practitioner's name, the owner is the Practitioner. Prepared evaluation
+  infers the owner from the original tree unless the host supplies one.
+
 ## Running
 
 ```

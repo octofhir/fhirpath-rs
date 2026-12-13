@@ -10,8 +10,21 @@ use std::sync::{Arc, OnceLock};
 struct State {
     owner: Arc<()>,
     context: EvaluationContext,
-    nodes: OnceLock<Vec<FhirNode>>,
+    nodes: OnceLock<NodeIndex>,
     variables: JsonVariables,
+}
+
+struct NodeIndex {
+    nodes: Vec<FhirNode>,
+    // Only record transitions. Ordinary resources need no extra per-node data.
+    owners: Vec<(usize, usize)>,
+}
+
+impl NodeIndex {
+    fn owner(&self, index: usize) -> usize {
+        let end = self.owners.partition_point(|&(start, _)| start <= index);
+        self.owners[..end].last().map_or(0, |&(_, owner)| owner)
+    }
 }
 
 impl State {
@@ -25,21 +38,40 @@ impl State {
         }
         // FhirNode conversion and PreparedResource assign the same preorder.
         // Root invariants can use the root directly before any element is visited.
-        &self.nodes.get_or_init(|| {
-            let mut nodes = Vec::new();
-            let mut stack = vec![root];
-            while let Some(node) = stack.pop() {
-                nodes.push(node.clone());
-                match node {
-                    FhirNode::Array(values) => stack.extend(values.iter().rev()),
-                    FhirNode::Object(values) => {
-                        stack.extend(values.iter().rev().map(|(_, child)| child))
+        &self
+            .nodes
+            .get_or_init(|| {
+                let mut nodes = Vec::new();
+                let mut owners = Vec::new();
+                let mut previous = 0;
+                let mut stack = vec![(root, 0)];
+                while let Some((node, owner)) = stack.pop() {
+                    let index = nodes.len();
+                    if owner != previous {
+                        owners.push((index, owner));
+                        previous = owner;
                     }
-                    _ => {}
+                    nodes.push(node.clone());
+                    match node {
+                        FhirNode::Array(values) => {
+                            stack.extend(values.iter().rev().map(|child| (child, owner)))
+                        }
+                        FhirNode::Object(values) => {
+                            // A constraint on Bundle.entry.resource belongs to
+                            // the Bundle. Only its children enter the new scope.
+                            let child_owner = if node["resourceType"].as_str().is_some() {
+                                index
+                            } else {
+                                owner
+                            };
+                            stack.extend(values.iter().rev().map(|(_, child)| (child, child_owner)))
+                        }
+                        _ => {}
+                    }
                 }
-            }
-            nodes
-        })[index]
+                NodeIndex { nodes, owners }
+            })
+            .nodes[index]
     }
 }
 
@@ -140,6 +172,28 @@ pub(super) async fn evaluate(
         .map_err(|e| ModelError::evaluation_error(e.to_string()))?
     };
     let context = state.context.constraint_context(input);
+    if id.index() != 0
+        && let Some(index) = state.nodes.get()
+    {
+        // Bind the inferred owner only when the host did not supply one.
+        // Preserve the top-level resource across nested scopes and lambdas.
+        if !variables.contains_key("rootResource")
+            && !variables.contains_key("%rootResource")
+            && let Some(root) = state.context.root_resource_value()
+        {
+            context.set_variable("rootResource".into(), root.clone());
+            context.set_variable("%rootResource".into(), root);
+        }
+        let owner = index.owner(id.index());
+        if (owner != 0 || json.get("resourceType").is_some())
+            && !variables.contains_key("resource")
+            && !variables.contains_key("%resource")
+        {
+            let owner = FhirPathValue::resource_from_node(index.nodes[owner].clone());
+            context.set_variable("resource".into(), owner.clone());
+            context.set_variable("%resource".into(), owner);
+        }
+    }
     let mut results = Vec::with_capacity(expressions.len());
     for expression in expressions {
         let Some(plan) = expression.payload::<CompiledPlan>() else {
