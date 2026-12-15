@@ -1045,17 +1045,12 @@ Examples:
 
         // Check for common multi-line patterns
         let lower_line = line.to_lowercase();
-        if lower_line.ends_with(".where(")
+        lower_line.ends_with(".where(")
             || lower_line.ends_with(".select(")
             || lower_line.ends_with(".all(")
             || lower_line.ends_with(".any(")
             || lower_line.ends_with(".repeat(")
             || lower_line.ends_with("aggregate(")
-        {
-            return true;
-        }
-
-        false
     }
 
     /// Check if a multi-line expression is complete
@@ -1076,11 +1071,7 @@ Examples:
         let single_quotes = cleaned.chars().filter(|&c| c == '\'').count();
         let double_quotes = cleaned.chars().filter(|&c| c == '"').count();
 
-        if single_quotes % 2 != 0 || double_quotes % 2 != 0 {
-            return false;
-        }
-
-        true
+        single_quotes.is_multiple_of(2) && double_quotes.is_multiple_of(2)
     }
 
     /// Format an error with Ariadne diagnostics
