@@ -117,6 +117,9 @@ pub async fn handle_pipe_mode(
             None,
             engine.get_server_provider(),
         );
+        if context.ordered_equivalence {
+            eval_context.enable_ordered_equivalence();
+        }
 
         // Evaluate
         let result = match engine

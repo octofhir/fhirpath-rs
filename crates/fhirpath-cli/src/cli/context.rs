@@ -34,6 +34,8 @@ pub struct CliContext {
     pub packages: Vec<String>,
     /// Enable performance profiling
     pub profile: bool,
+    /// Apply the FHIRPath 3.1 collection equivalence rule.
+    pub ordered_equivalence: bool,
     /// Template string for custom output formatting
     pub template: Option<String>,
     /// FHIR server base URL for %server; `None` leaves %server unconfigured
@@ -59,6 +61,7 @@ impl CliContext {
             fhir_version,
             packages,
             profile,
+            ordered_equivalence: false,
             template: None,
             server_url: None,
         }
@@ -99,6 +102,7 @@ impl CliContext {
             fhir_version: self.fhir_version.clone(),
             packages: self.packages.clone(),
             profile: self.profile,
+            ordered_equivalence: self.ordered_equivalence,
             template: self.template.clone(),
             server_url: self.server_url.clone(),
         }

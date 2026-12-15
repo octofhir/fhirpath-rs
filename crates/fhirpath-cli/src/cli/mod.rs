@@ -121,6 +121,9 @@ pub enum Commands {
         /// Performance profiling: show detailed timing breakdown
         #[arg(long)]
         profile: bool,
+        /// Compare collections in order for ~ and !~ (FHIRPath 3.1 ballot)
+        #[arg(long)]
+        ordered_equivalence: bool,
     },
     /// Validate FHIRPath expression syntax (alias for parse)
     #[command(visible_alias = "val")]

@@ -82,11 +82,13 @@ async fn async_main() -> anyhow::Result<()> {
             template,
             pipe,
             profile,
+            ordered_equivalence,
         } => {
-            let ctx = context
+            let mut ctx = context
                 .with_subcommand_options(output_format.clone(), *no_color, *quiet, *verbose)
                 .with_profile(*profile)
                 .with_template(template.clone());
+            ctx.ordered_equivalence = *ordered_equivalence;
 
             // Handle pipe mode (either explicit --pipe or auto-detected)
             let is_pipe_mode = *pipe || (input.is_none() && handlers::is_stdin_pipe());

@@ -39,7 +39,14 @@ impl EquivalentOperatorEvaluator {
     pub fn create() -> Arc<dyn OperationEvaluator> {
         Arc::new(Self::new())
     }
+}
 
+// Capture the context setting once for the entire recursive comparison.
+struct Equivalence {
+    ordered: bool,
+}
+
+impl Equivalence {
     /// Compare two FhirPathValues for equivalence
     fn compare_values(&self, left: &FhirPathValue, right: &FhirPathValue) -> Option<bool> {
         match (left, right) {
@@ -145,9 +152,9 @@ impl EquivalentOperatorEvaluator {
             (FhirPathValue::Collection(l), FhirPathValue::Collection(r)) => {
                 Some(self.collections_equivalent(l, r))
             }
-            (FhirPathValue::Resource(a, ..), FhirPathValue::Resource(b, ..)) => {
-                Some(runtime_type(left) == runtime_type(right) && nodes_equivalent(a, b))
-            }
+            (FhirPathValue::Resource(a, ..), FhirPathValue::Resource(b, ..)) => Some(
+                runtime_type(left) == runtime_type(right) && nodes_equivalent(a, b, self.ordered),
+            ),
 
             // Different types - for equivalence, this depends on the specific types
             // Some types can be equivalent (e.g., integer and decimal), others cannot
@@ -156,7 +163,7 @@ impl EquivalentOperatorEvaluator {
     }
 
     fn collections_equivalent(&self, left: &Collection, right: &Collection) -> bool {
-        equivalent_items(left.values(), right.values(), |a, b| {
+        equivalent_items(left.values(), right.values(), self.ordered, |a, b| {
             self.compare_values(a, b) == Some(true)
         })
     }
@@ -179,7 +186,7 @@ fn decimal_equivalent(a: Decimal, b: Decimal) -> bool {
 
 // Traverse the shared JSON nodes directly. Field names and resource types
 // remain case sensitive. Primitive child values use the same rules as roots.
-fn nodes_equivalent(a: &FhirNode, b: &FhirNode) -> bool {
+fn nodes_equivalent(a: &FhirNode, b: &FhirNode, ordered: bool) -> bool {
     use FhirNode::*;
     match (a, b) {
         (Object(left), Object(right)) => {
@@ -190,13 +197,14 @@ fn nodes_equivalent(a: &FhirNode, b: &FhirNode) -> bool {
                             if key.as_ref() == "resourceType" {
                                 child == other
                             } else {
-                                nodes_equivalent(child, other)
+                                nodes_equivalent(child, other, ordered)
                             }
                         })
                     }))
         }
         (Array(left), Array(right)) => {
-            Arc::ptr_eq(left, right) || equivalent_items(left, right, nodes_equivalent)
+            Arc::ptr_eq(left, right)
+                || equivalent_items(left, right, ordered, |a, b| nodes_equivalent(a, b, ordered))
         }
         (Str(left), Str(right)) => text_equivalent(left, right),
         (Number(_) | Decimal(..), Number(_) | Decimal(..)) => {
@@ -209,11 +217,16 @@ fn nodes_equivalent(a: &FhirNode, b: &FhirNode) -> bool {
     }
 }
 
-/// Match items one-to-one, ignoring order but respecting multiplicity. Decimal
-/// equivalence can be non-transitive (1 matches both 1.2 and 1.3). If a direct
+/// Match positionally in ballot mode. Otherwise match one-to-one in any order.
+/// Decimal equivalence can be non-transitive (1 matches both 1.2 and 1.3). If a direct
 /// match would block another item, use an augmenting path to reassign pairs.
 /// Already aligned collections and singletons allocate nothing.
-fn equivalent_items<T>(left: &[T], right: &[T], matches: impl Fn(&T, &T) -> bool) -> bool {
+fn equivalent_items<T>(
+    left: &[T],
+    right: &[T],
+    ordered: bool,
+    matches: impl Fn(&T, &T) -> bool,
+) -> bool {
     if left.len() != right.len() {
         return false;
     }
@@ -221,7 +234,7 @@ fn equivalent_items<T>(left: &[T], right: &[T], matches: impl Fn(&T, &T) -> bool
         return true;
     };
     let n = left.len();
-    if n == 1 {
+    if ordered || n == 1 {
         return false;
     }
     let mut owner: Vec<Option<usize>> = (0..n).map(|i| (i < first).then_some(i)).collect();
@@ -269,11 +282,11 @@ impl OperationEvaluator for EquivalentOperatorEvaluator {
     async fn evaluate(
         &self,
         __input: Collection,
-        _context: &EvaluationContext,
+        context: &EvaluationContext,
         left: Collection,
         right: Collection,
     ) -> Result<EvaluationResult> {
-        self.evaluate_sync(__input, _context, left, right)
+        self.evaluate_sync(__input, context, left, right)
     }
 
     fn supports_sync(&self) -> bool {
@@ -283,13 +296,16 @@ impl OperationEvaluator for EquivalentOperatorEvaluator {
     fn evaluate_sync(
         &self,
         __input: Collection,
-        _context: &EvaluationContext,
+        context: &EvaluationContext,
         left: Collection,
         right: Collection,
     ) -> Result<EvaluationResult> {
         Ok(EvaluationResult {
             value: Collection::single(FhirPathValue::boolean(
-                self.collections_equivalent(&left, &right),
+                Equivalence {
+                    ordered: context.ordered_equivalence(),
+                }
+                .collections_equivalent(&left, &right),
             )),
         })
     }

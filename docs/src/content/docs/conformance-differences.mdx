@@ -11,6 +11,8 @@ The [3.1 ballot changes](https://github.com/octofhir/fhirpath-rs/blob/main/spec/
 include ordered construction with `list()` and conversion of compatible UCUM
 units before multiplication and division. The engine keeps unordered `~` for
 compatibility with R5/R6 tests `testEquivalent21` and `testEquivalent24`.
+Call `context.enable_ordered_equivalence()` in Rust or pass `--ordered-equivalence`
+to `evaluate` to compare items positionally with `~` and `!~`.
 
 ## Snapshot differences
 

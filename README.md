@@ -13,7 +13,7 @@
 
 | | Version |
 | - | - |
-| **FHIRPath** | [3.0.0 (STU3, Release 3)](https://hl7.org/fhirpath/STU3/), normative and STU parts, plus selected [3.1 ballot updates](spec/ballot-2026-11.md) to the [October snapshot](spec/); checked against the official fhir-test-cases R5 and R6 FHIRPath suites |
+| **FHIRPath** | [3.0.0 (STU3, Release 3)](https://hl7.org/fhirpath/STU3/), normative and STU parts, plus selected [3.1 ballot updates](spec/ballot-2026-11.md) from the [20 November snapshot](spec/), checked against the official fhir-test-cases R5 and R6 FHIRPath suites |
 | **FHIR models** | R4, R4B and R5 via [octofhir-fhirschema](https://crates.io/crates/octofhir-fhirschema) |
 | **FHIR extensions** | FHIR-specific functions (`resolve()`, `extension()`, `memberOf()`, `conformsTo()`, ...), `%terminologies`, `%factory` and `%server` per the FHIR API Incubator |
 | **Document extensions** | HL7 Java `section()`, `entry()`, `entryIn()`, `resources()`, `resourcesIn()`, `sameSubject()`, `hasCoding()`; [contract](docs/src/content/docs/document-functions.mdx) (not standard FHIRPath) |
@@ -187,7 +187,15 @@ mismatches and 33 errors. See the [test methodology](test-cases/official/) for
 input verification and terminology fixtures.
 
 The [November ballot notes](spec/ballot-2026-11.md) cover ordered lists,
-quantity arithmetic, and the compatibility decision for `~`.
+quantity arithmetic, and optional order-sensitive equivalence.
+Use `context.enable_ordered_equivalence()` before evaluating in Rust, or run
+
+```sh
+octofhir-fhirpath evaluate 'list(1,2) ~ list(2,1)' --ordered-equivalence --input '{"resourceType":"Patient"}'
+```
+
+This returns `false`. Without the flag the same expression returns `true`.
+The option affects only `~` and `!~`, including comparisons of repeated fields.
 
 ```fhirpath
 list(name.given, name.family) // Given names followed by family names

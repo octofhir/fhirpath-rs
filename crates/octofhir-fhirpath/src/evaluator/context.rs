@@ -86,6 +86,7 @@ struct SharedContextState {
     /// that calls `pathname` runs, as it costs an allocation per navigated value.
     track_paths: AtomicBool,
     strict_type_casts: AtomicBool,
+    ordered_equivalence: AtomicBool,
     max_collection_items: AtomicUsize,
     max_string_bytes: AtomicUsize,
 }
@@ -401,6 +402,7 @@ impl EvaluationContext {
             base_env_variables: BASE_ENV_VARIABLES.clone(),
             track_paths: AtomicBool::new(false),
             strict_type_casts: AtomicBool::new(false),
+            ordered_equivalence: AtomicBool::new(false),
             max_collection_items: AtomicUsize::new(usize::MAX),
             max_string_bytes: AtomicUsize::new(usize::MAX),
         });
@@ -438,6 +440,20 @@ impl EvaluationContext {
 
     pub(crate) fn strict_type_casts(&self) -> bool {
         self.shared.strict_type_casts.load(Ordering::Relaxed)
+    }
+
+    /// Opt into the FHIRPath 3.1 ballot rule for `~` and `!~` (FHIR-59883).
+    /// Compare collections positionally, including repeated fields in objects.
+    /// By default equivalence ignores order for compatibility with STU3.
+    /// Configure before evaluation. Clones and child scopes share this setting.
+    pub fn enable_ordered_equivalence(&self) {
+        self.shared
+            .ordered_equivalence
+            .store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn ordered_equivalence(&self) -> bool {
+        self.shared.ordered_equivalence.load(Ordering::Relaxed)
     }
 
     /// Bound input, intermediate and final collection sizes for this context.

@@ -103,6 +103,9 @@ pub async fn handle_evaluate(
         None,
         engine.get_server_provider(),
     );
+    if context.ordered_equivalence {
+        eval_context.enable_ordered_equivalence();
+    }
 
     // Add variables if provided
     if !parsed_variables.is_empty() {
