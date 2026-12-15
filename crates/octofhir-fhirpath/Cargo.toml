@@ -31,7 +31,6 @@ workspace = true
 octofhir-fhir-model = { workspace = true }
 
 # Core dependencies
-anyhow = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }
 hex = { workspace = true }
@@ -66,9 +65,6 @@ async-recursion = "1.1"
 # VM wakers and optional WebSocket helpers; no executor/channel facade.
 futures = { package = "futures-util", version = "0.3.34", default-features = false, features = ["std", "async-await"] }
 tokio = { workspace = true, features = ["sync"] }
-
-# Optional diagnostic dependencies
-colored = { workspace = true }
 
 # Optional LSP dependencies
 async-lsp = { version = "0.2", default-features = false, features = ["tracing"], optional = true }

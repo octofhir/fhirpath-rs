@@ -55,5 +55,5 @@ chrono = { workspace = true }
 quick-xml = { workspace = true }
 roxmltree = "0.21"
 sysinfo = "0.40.1"
-pprof = { version = "0.15", features = ["flamegraph"] }
+pprof = { workspace = true }
 async-trait = { workspace = true }
