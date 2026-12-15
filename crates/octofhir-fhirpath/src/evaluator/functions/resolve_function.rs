@@ -291,13 +291,15 @@ impl ResolveFunctionEvaluator {
             return self.owned_fragment(root.unwrap_json()?, node, context);
         }
         // In a prepared invariant the focus can be a Reference or a
-        // contained sibling. Resolve named fragments in the host root.
-        // Bundle roots need the owning entry instead of a shared ID lookup.
-        let fragment_root = reference
-            .strip_prefix('#')
-            .and_then(|_| context.get_variable("%rootResource"));
+        // contained sibling. Named fragments and REST references to the
+        // host must resolve against the same root in both cases.
+        let host_root = if reference.starts_with('#') || reference.contains('/') {
+            context.get_variable("%rootResource")
+        } else {
+            None
+        };
         if let Some(id) = reference.strip_prefix('#')
-            && let Some(FhirPathValue::Resource(root, ..)) = &fragment_root
+            && let Some(FhirPathValue::Resource(root, ..)) = &host_root
             && root["resourceType"].as_str() == Some("Bundle")
         {
             if let FhirPathValue::Resource(node, ..) = source
@@ -345,7 +347,7 @@ impl ResolveFunctionEvaluator {
 
         // Determine the appropriate root for resolution.
         // Prefer variables that actually hold a Resource, walking parent scopes via get_variable.
-        let mut root_resource_opt = fragment_root
+        let mut root_resource_opt = host_root
             .or_else(|| context.root_resource_value())
             .filter(|value| matches!(value, FhirPathValue::Resource(_, _, _)));
 
@@ -364,28 +366,26 @@ impl ResolveFunctionEvaluator {
         {
             let resource_json = resource_node;
             if reference.contains('/') {
-                if let Some(rt) = resource_json.get("resourceType")
-                    && let Some(rt_str) = rt.as_str()
-                {
-                    if rt_str == "Bundle" {
-                        return None;
-                    }
-
-                    if let Some((resource_type, id)) = reference.split_once('/') {
-                        let matches_type = rt_str == resource_type;
-                        let matches_id = resource_json
-                            .get("id")
-                            .and_then(|id_val| id_val.as_str())
-                            .map(|id_str| id_str == id)
-                            .unwrap_or(false);
-
-                        if matches_type && matches_id {
-                            return Some(resource_json.clone());
-                        }
-                    }
+                let (kind, tail) = reference.split_once('/')?;
+                // Bundle resolution above owns all entry aliases and history.
+                if kind == "Bundle" || resource_json["resourceType"].as_str() != Some(kind) {
+                    return None;
                 }
-
-                return None;
+                let id = match tail.split_once('/') {
+                    None => tail,
+                    Some((id, history)) => {
+                        let version = history.strip_prefix("_history/")?;
+                        if version.is_empty()
+                            || version.contains('/')
+                            || resource_json["meta"]["versionId"].as_str() != Some(version)
+                        {
+                            return None;
+                        }
+                        id
+                    }
+                };
+                return (!id.is_empty() && resource_json["id"].as_str() == Some(id))
+                    .then(|| resource_json.clone());
             }
 
             // Handle different reference types

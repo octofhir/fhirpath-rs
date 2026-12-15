@@ -234,3 +234,33 @@ async fn standalone_fragments_resolve_from_the_reference_focus_and_its_siblings(
     )
     .await;
 }
+
+#[tokio::test]
+async fn contained_references_can_target_the_exact_host_version() {
+    let source = json!({
+        "resourceType":"Patient","id":"p","meta":{"versionId":"2"},
+        "contained":[
+            {"resourceType":"RelatedPerson","id":"one","patient":{"reference":"Patient/p"}},
+            {"resourceType":"RelatedPerson","id":"two","patient":{"reference":"Patient/p/_history/2"}},
+            {"resourceType":"RelatedPerson","id":"three","patient":{"reference":"Patient/p/_history/1"}},
+            {"resourceType":"RelatedPerson","id":"four","patient":{"reference":"Patient/p/_history/2/extra"}}
+        ]
+    });
+    let matched = "$this.resolve().where(id = 'p').exists()";
+    let missed = "$this.resolve().empty()";
+    check_tree(
+        source,
+        &[
+            ("/contained/0/patient", "Reference", matched),
+            ("/contained/1/patient", "Reference", matched),
+            ("/contained/2/patient", "Reference", missed),
+            ("/contained/3/patient", "Reference", missed),
+            (
+                "",
+                "Patient",
+                "contained[1].patient.resolve().where(id = 'p').exists()",
+            ),
+        ],
+    )
+    .await;
+}
