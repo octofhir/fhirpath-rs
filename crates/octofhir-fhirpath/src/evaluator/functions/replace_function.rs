@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use crate::core::{Collection, FhirPathError, FhirPathValue, Result};
+use crate::core::{Collection, FhirPathError, Result};
 use crate::evaluator::EvaluationResult;
 use crate::evaluator::function_registry::{
     ArgumentEvaluationStrategy, EmptyPropagation, FunctionCategory, FunctionMetadata,
@@ -140,44 +140,18 @@ impl PureFunctionEvaluator for ReplaceFunctionEvaluator {
             )
         })?;
 
-        if input.is_empty() {
-            return Ok(EvaluationResult {
-                value: Collection::empty(),
-            });
-        }
-
-        let mut results = Vec::new();
-        for value in input {
-            if let FhirPathValue::String(s, _, primitive) = &value {
-                if max_string_bytes != usize::MAX && substitution.len() > pattern.len() {
-                    // Rust treats the empty pattern as a match at every UTF-8
-                    // character boundary, including the start and end.
-                    let growth = (substitution.len() - pattern.len())
-                        .saturating_mul(s.matches(pattern).count());
-                    crate::evaluator::context::check_string_size(
-                        s.len().saturating_add(growth),
-                        max_string_bytes,
-                    )?;
-                }
-                let replaced = s.replace(pattern, substitution);
-                results.push(FhirPathValue::String(
-                    replaced,
-                    octofhir_fhir_model::type_constants::STRING_TYPE.clone(),
-                    crate::core::types::computed_element(primitive),
-                ));
-            } else {
-                return Err(FhirPathError::evaluation_error(
-                    crate::core::error_code::FP0055,
-                    format!(
-                        "replace function can only be applied to strings, got {}",
-                        value.type_name()
-                    ),
-                ));
+        super::string_transform::evaluate("replace", &input, |s| {
+            if max_string_bytes != usize::MAX && substitution.len() > pattern.len() {
+                // Rust treats the empty pattern as a match at every UTF-8
+                // character boundary, including the start and end.
+                let growth =
+                    (substitution.len() - pattern.len()).saturating_mul(s.matches(pattern).count());
+                crate::evaluator::context::check_string_size(
+                    s.len().saturating_add(growth),
+                    max_string_bytes,
+                )?;
             }
-        }
-
-        Ok(EvaluationResult {
-            value: Collection::from(results),
+            Ok(Some(s.replace(pattern, substitution)))
         })
     }
 

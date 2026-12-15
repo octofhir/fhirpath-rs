@@ -134,52 +134,22 @@ impl PureFunctionEvaluator for SubstringFunctionEvaluator {
             None
         };
 
-        let mut results = Vec::new();
-
-        for value in input {
-            match &value {
-                FhirPathValue::String(s, _, _) => {
-                    let substring = if s.is_ascii() {
-                        // Fast path: byte offsets equal character offsets
-                        let str_len = s.len() as i64;
-                        if start < 0 || start >= str_len {
-                            continue;
-                        }
-                        let start_idx = start as usize;
-                        match length {
-                            Some(len) if len <= 0 => String::new(),
-                            Some(len) => {
-                                let end_idx = start_idx.saturating_add(len as usize).min(s.len());
-                                s[start_idx..end_idx].to_string()
-                            }
-                            None => s[start_idx..].to_string(),
-                        }
-                    } else {
-                        let str_len = s.chars().count() as i64;
-                        if start < 0 || start >= str_len {
-                            continue;
-                        }
-                        let it = s.chars().skip(start as usize);
-                        match length {
-                            Some(len) if len <= 0 => String::new(),
-                            Some(len) => it.take(len as usize).collect(),
-                            None => it.collect(),
-                        }
-                    };
-
-                    results.push(FhirPathValue::string(substring));
-                }
-                _ => {
-                    return Err(FhirPathError::evaluation_error(
-                        crate::core::error_code::FP0055,
-                        "substring function can only be called on strings".to_string(),
-                    ));
-                }
-            }
-        }
-
-        Ok(EvaluationResult {
-            value: crate::core::Collection::from(results),
+        super::string_transform::evaluate("substring", &input, |s| {
+            let Ok(start) = usize::try_from(start) else {
+                return Ok(None);
+            };
+            // Locate scalar boundaries without traversing the rest of the string.
+            let tail = if s.is_ascii() {
+                s.get(start..).filter(|tail| !tail.is_empty())
+            } else {
+                s.char_indices().nth(start).map(|(offset, _)| &s[offset..])
+            };
+            let Some(tail) = tail else { return Ok(None) };
+            let end = length
+                .and_then(|n| usize::try_from(n.max(0)).ok())
+                .and_then(|count| tail.char_indices().nth(count).map(|(offset, _)| offset))
+                .unwrap_or(tail.len());
+            Ok(Some(tail[..end].to_owned()))
         })
     }
 

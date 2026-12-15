@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::core::{Collection, FhirPathError, FhirPathValue, Result};
+use crate::core::{Collection, FhirPathError, Result};
 use crate::evaluator::EvaluationResult;
 use crate::evaluator::function_registry::{
     ArgumentEvaluationStrategy, EmptyPropagation, FunctionCategory, FunctionMetadata,
@@ -66,30 +66,7 @@ impl PureFunctionEvaluator for UpperFunctionEvaluator {
             ));
         }
 
-        let mut results = Vec::new();
-
-        for value in input {
-            if let FhirPathValue::String(s, _, primitive) = &value {
-                let upper_string = s.to_uppercase();
-                results.push(FhirPathValue::String(
-                    upper_string,
-                    octofhir_fhir_model::type_constants::STRING_TYPE.clone(),
-                    crate::core::types::computed_element(primitive),
-                ));
-            } else {
-                return Err(FhirPathError::evaluation_error(
-                    crate::core::error_code::FP0055,
-                    format!(
-                        "upper function can only be applied to strings, got {}",
-                        value.type_name()
-                    ),
-                ));
-            }
-        }
-
-        Ok(EvaluationResult {
-            value: crate::core::Collection::from(results),
-        })
+        super::string_transform::evaluate("upper", &input, |s| Ok(Some(s.to_uppercase())))
     }
 
     fn metadata(&self) -> &FunctionMetadata {

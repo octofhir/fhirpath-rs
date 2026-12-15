@@ -73,6 +73,18 @@ fails evaluation. The evaluator omits the provider error text because a
 request URL may contain sensitive search parameters. The provider controls
 the HTTP endpoint, encoding and interpretation of response status codes.
 
+## String transformations on repeated fields
+
+`upper()`, `lower()`, `substring()` and `replace()` accept a single string.
+An empty receiver produces an empty collection. If a patient has several
+given names, `Patient.name.given.upper()` raises `FP0054`. To transform
+each name, use `Patient.name.given.select($this.upper())`.
+
+`substring()` counts Unicode scalar values. For example,
+`'a🔥b'.substring(1, 1)` returns the emoji. An out-of-range start gives
+an empty collection, while a valid start with a zero length gives one
+empty string.
+
 ## Date conversion
 
 `toDate()` and `convertsToDate()` accept ISO dates at year, month and day
