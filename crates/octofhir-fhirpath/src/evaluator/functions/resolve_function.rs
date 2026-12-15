@@ -290,12 +290,18 @@ impl ResolveFunctionEvaluator {
                 .or_else(|| context.root_resource_value())?;
             return self.owned_fragment(root.unwrap_json()?, node, context);
         }
+        // In a prepared invariant the focus can be a Reference or a
+        // contained sibling. Resolve named fragments in the host root.
+        // Bundle roots need the owning entry instead of a shared ID lookup.
+        let fragment_root = reference
+            .strip_prefix('#')
+            .and_then(|_| context.get_variable("%rootResource"));
         if let Some(id) = reference.strip_prefix('#')
-            && let Some(FhirPathValue::Resource(root, ..)) = context.get_variable("%rootResource")
+            && let Some(FhirPathValue::Resource(root, ..)) = &fragment_root
             && root["resourceType"].as_str() == Some("Bundle")
         {
             if let FhirPathValue::Resource(node, ..) = source
-                && let Some(target) = self.owned_fragment(&root, node, context)
+                && let Some(target) = self.owned_fragment(root, node, context)
             {
                 return Some(target);
             }
@@ -339,8 +345,8 @@ impl ResolveFunctionEvaluator {
 
         // Determine the appropriate root for resolution.
         // Prefer variables that actually hold a Resource, walking parent scopes via get_variable.
-        let mut root_resource_opt = context
-            .root_resource_value()
+        let mut root_resource_opt = fragment_root
+            .or_else(|| context.root_resource_value())
             .filter(|value| matches!(value, FhirPathValue::Resource(_, _, _)));
 
         // Fall back to finding any Resource in the current input collection

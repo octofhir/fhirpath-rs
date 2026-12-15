@@ -75,7 +75,11 @@ cargo test --locked -p octofhir-fhirpath --test bundle_fragments --test resource
   refer to `#`. Resolving either Reference object returns the owning
   Organization. The affiliation's `#usagent` points to a sibling. A detached
   `'#'` string has no owner, and duplicate IDs within one container leave
-  the named reference unresolved.
+  the named reference unresolved. A standalone regression in
+  `resource_scope.rs` also checks this pattern when the validator starts
+  at a Reference or an OrganizationAffiliation. Named fragments use
+  `%rootResource` to locate sibling resources in the Organization's
+  `contained` array.
 - [Bundle entry](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-invariant-profile.json)
   and [contained resource](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/contained-invariant-profile.json)
   constraints distinguish `%context`, `%resource` and `%rootResource`. On

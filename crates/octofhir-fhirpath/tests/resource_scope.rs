@@ -196,3 +196,41 @@ async fn prepared_host_bindings_take_precedence_over_inferred_owners() {
         );
     }
 }
+
+#[tokio::test]
+async fn standalone_fragments_resolve_from_the_reference_focus_and_its_siblings() {
+    let source = json!({
+        "resourceType":"Organization","id":"container","partOf":{"reference":"#agent"},
+        "contained":[
+            {"resourceType":"OrganizationAffiliation","id":"affiliation",
+             "organization":{"reference":"#"},"participatingOrganization":{"reference":"#agent"}},
+            {"resourceType":"Organization","id":"agent"}
+        ]
+    });
+    check_tree(
+        source,
+        &[
+            (
+                "/contained/0/participatingOrganization",
+                "Reference",
+                "$this.resolve().where(id = 'agent').exists()",
+            ),
+            (
+                "/contained/0",
+                "OrganizationAffiliation",
+                "participatingOrganization.resolve().where(id = 'agent').exists()",
+            ),
+            (
+                "/contained/0/organization",
+                "Reference",
+                "$this.resolve().where(id = 'container').exists()",
+            ),
+            (
+                "/partOf",
+                "Reference",
+                "$this.resolve().where(id = 'agent').exists()",
+            ),
+        ],
+    )
+    .await;
+}
