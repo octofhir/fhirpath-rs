@@ -872,6 +872,9 @@ impl FunctionRegistryBuilder {
         // Register combining functions
         self.registry
             .register_lazy_function(CoalesceFunctionEvaluator::create());
+        self.registry.register_lazy_function(
+            super::functions::list_function::ListFunctionEvaluator::create(),
+        );
         self.registry
             .register_pure_function(combine_function::CombineFunctionEvaluator::create());
         self.registry

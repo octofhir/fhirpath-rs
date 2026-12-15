@@ -38,6 +38,7 @@ pub mod exists_function;
 
 // Navigation functions (FHIRPath 3.0.0-ballot)
 pub mod coalesce_function;
+pub mod list_function;
 pub mod repeat_all_function;
 
 // String manipulation functions
