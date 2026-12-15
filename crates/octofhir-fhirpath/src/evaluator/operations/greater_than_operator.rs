@@ -12,7 +12,7 @@ use crate::evaluator::operator_registry::{
 use crate::evaluator::quantity_utils;
 use crate::evaluator::{EvaluationContext, EvaluationResult};
 
-use super::comparison_types::check_comparable;
+use super::comparison_types::{check_comparable, compare_date_datetime};
 
 pub struct GreaterThanOperatorEvaluator {
     metadata: OperatorMetadata,
@@ -121,6 +121,12 @@ impl GreaterThanOperatorEvaluator {
                 Some(*l > right_decimal)
             }
             (FhirPathValue::String(l, _, _), FhirPathValue::String(r, _, _)) => Some(l > r),
+            (FhirPathValue::Date(d, ..), FhirPathValue::DateTime(dt, ..)) => {
+                compare_date_datetime(d, dt).map(std::cmp::Ordering::is_gt)
+            }
+            (FhirPathValue::DateTime(dt, ..), FhirPathValue::Date(d, ..)) => {
+                compare_date_datetime(d, dt).map(|order| order.reverse().is_gt())
+            }
             (FhirPathValue::Date(l, _, _), FhirPathValue::Date(r, _, _)) => {
                 // Use PartialOrd for proper temporal precision handling
                 match l.partial_cmp(r) {
@@ -143,25 +149,6 @@ impl GreaterThanOperatorEvaluator {
                     Some(std::cmp::Ordering::Greater) => Some(true),
                     Some(_) => Some(false), // Equal or Less
                     None => None,           // Uncertain due to precision differences
-                }
-            }
-            // Cross-type temporal comparisons: DateTime vs Date by comparing date components
-            (FhirPathValue::DateTime(l, _, _), FhirPathValue::Date(r, _, _)) => {
-                let l_date = l.date();
-                match l_date.partial_cmp(r) {
-                    Some(std::cmp::Ordering::Greater) => Some(true),
-                    Some(std::cmp::Ordering::Less) => Some(false),
-                    Some(std::cmp::Ordering::Equal) => None, // Same day, time unknown
-                    None => None,
-                }
-            }
-            (FhirPathValue::Date(l, _, _), FhirPathValue::DateTime(r, _, _)) => {
-                let r_date = r.date();
-                match l.partial_cmp(&r_date) {
-                    Some(std::cmp::Ordering::Greater) => Some(true),
-                    Some(std::cmp::Ordering::Less) => Some(false),
-                    Some(std::cmp::Ordering::Equal) => None, // Same day, time unknown
-                    None => None,
                 }
             }
             // Quantity comparison (with unit conversion)

@@ -144,3 +144,31 @@ async fn explicit_formats_and_typed_date_times_keep_their_semantics() {
         [json!("2024-02-29")]
     );
 }
+
+#[tokio::test]
+async fn ordering_promotes_dates_without_inventing_time_precision() {
+    let mut failed = Vec::new();
+    for (op, same, earlier, later) in [
+        ("<", false, true, false),
+        (">", false, false, true),
+        ("<=", true, true, false),
+        (">=", true, false, true),
+    ] {
+        for (left, right, expected) in [
+            ("@2024-02", "@2024-02T", Some(same)),
+            ("@2024-02T", "@2024-02", Some(same)),
+            ("@2024-02", "@2024-03-01T12:00", Some(earlier)),
+            ("@2024-03-01T12:00", "@2024-02", Some(later)),
+            ("@2024-02-29", "@2024-02-29T12:00", None),
+            ("@2024-02-29T12:00", "@2024-02-29", None),
+            ("@2024", "@2024-02T", None),
+        ] {
+            let expr = format!("{left} {op} {right}");
+            let result = evaluate(&expr).await;
+            if result != expected.into_iter().map(Value::Bool).collect::<Vec<_>>() {
+                failed.push(format!("{expr} produced {result:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}

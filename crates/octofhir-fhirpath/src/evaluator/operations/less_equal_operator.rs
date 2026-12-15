@@ -12,7 +12,7 @@ use crate::evaluator::operator_registry::{
 use crate::evaluator::quantity_utils;
 use crate::evaluator::{EvaluationContext, EvaluationResult};
 
-use super::comparison_types::check_comparable;
+use super::comparison_types::{check_comparable, compare_date_datetime};
 
 pub struct LessEqualOperatorEvaluator {
     metadata: OperatorMetadata,
@@ -78,6 +78,12 @@ impl LessEqualOperatorEvaluator {
             }
             (FhirPathValue::String(l, _, _), FhirPathValue::String(r, _, _)) => {
                 self.compare_strings_with_temporal_parsing(l, r)
+            }
+            (FhirPathValue::Date(d, ..), FhirPathValue::DateTime(dt, ..)) => {
+                compare_date_datetime(d, dt).map(std::cmp::Ordering::is_le)
+            }
+            (FhirPathValue::DateTime(dt, ..), FhirPathValue::Date(d, ..)) => {
+                compare_date_datetime(d, dt).map(|order| order.reverse().is_le())
             }
             (FhirPathValue::Date(l, _, _), FhirPathValue::Date(r, _, _)) => {
                 // Use PartialOrd for proper temporal precision handling

@@ -14,7 +14,7 @@ use crate::evaluator::operator_registry::{
 use crate::evaluator::quantity_utils;
 use crate::evaluator::{EvaluationContext, EvaluationResult};
 
-use super::comparison_types::check_comparable;
+use super::comparison_types::{check_comparable, compare_date_datetime};
 
 /// Less than operator evaluator
 pub struct LessThanOperatorEvaluator {
@@ -119,6 +119,12 @@ impl LessThanOperatorEvaluator {
             }
 
             // Date comparison
+            (FhirPathValue::Date(d, ..), FhirPathValue::DateTime(dt, ..)) => {
+                compare_date_datetime(d, dt).map(std::cmp::Ordering::is_lt)
+            }
+            (FhirPathValue::DateTime(dt, ..), FhirPathValue::Date(d, ..)) => {
+                compare_date_datetime(d, dt).map(|order| order.reverse().is_lt())
+            }
             (FhirPathValue::Date(l, _, _), FhirPathValue::Date(r, _, _)) => {
                 // Use PartialOrd for proper temporal precision handling
                 match l.partial_cmp(r) {
@@ -142,47 +148,6 @@ impl LessThanOperatorEvaluator {
             (FhirPathValue::Time(l, _, _), FhirPathValue::Time(r, _, _)) => {
                 // Use PartialOrd for proper temporal precision handling
                 match l.partial_cmp(r) {
-                    Some(std::cmp::Ordering::Less) => Some(true),
-                    Some(_) => Some(false), // Equal or Greater
-                    None => None,           // Uncertain due to precision differences
-                }
-            }
-
-            // Cross-type temporal comparisons: Date vs DateTime
-            // Allow comparison by promoting Date to DateTime for practical use cases like boundary comparisons
-            (FhirPathValue::Date(date, _, _), FhirPathValue::DateTime(datetime, _, _)) => {
-                // Convert Date to DateTime with time 00:00:00 and compare
-                // Promote Date precision to match DateTime precision to enable comparison
-                use chrono::FixedOffset;
-                let naive_datetime = date.date.and_hms_opt(0, 0, 0).unwrap();
-                let date_as_datetime = PrecisionDateTime {
-                    datetime: naive_datetime
-                        .and_local_timezone(FixedOffset::east_opt(0).unwrap())
-                        .single()
-                        .unwrap(),
-                    precision: datetime.precision, // Use DateTime's precision for comparison compatibility
-                    tz_specified: datetime.tz_specified, // Match timezone specification of the other value
-                };
-                match date_as_datetime.partial_cmp(datetime) {
-                    Some(std::cmp::Ordering::Less) => Some(true),
-                    Some(_) => Some(false), // Equal or Greater
-                    None => None,           // Uncertain due to precision differences
-                }
-            }
-            (FhirPathValue::DateTime(datetime, _, _), FhirPathValue::Date(date, _, _)) => {
-                // Convert Date to DateTime with time 00:00:00 and compare
-                // Promote Date precision to match DateTime precision to enable comparison
-                use chrono::FixedOffset;
-                let naive_datetime = date.date.and_hms_opt(0, 0, 0).unwrap();
-                let date_as_datetime = PrecisionDateTime {
-                    datetime: naive_datetime
-                        .and_local_timezone(FixedOffset::east_opt(0).unwrap())
-                        .single()
-                        .unwrap(),
-                    precision: datetime.precision, // Use DateTime's precision for comparison compatibility
-                    tz_specified: datetime.tz_specified, // Match timezone specification of the other value
-                };
-                match datetime.partial_cmp(&date_as_datetime) {
                     Some(std::cmp::Ordering::Less) => Some(true),
                     Some(_) => Some(false), // Equal or Greater
                     None => None,           // Uncertain due to precision differences
