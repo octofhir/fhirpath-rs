@@ -52,6 +52,8 @@ async fn arithmetic_checks_operand_types_through_nested_expressions() {
             "name.family.first() & name.given.first()",
             "Patient.name.count() + 1",
             "Patient.name.given.first().length() + 1",
+            "Patient.name.given.first().indexOf('a') + 1",
+            "Patient.name.given.first().lastIndexOf('a') + 1",
             "Patient.name.given.first() & active.toString()",
             "Patient.name.first().family + Patient.name.last().family",
         ] {

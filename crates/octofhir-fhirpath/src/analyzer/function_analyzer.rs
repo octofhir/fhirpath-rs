@@ -883,6 +883,15 @@ impl FunctionAnalyzer {
                 argument_types: vec![ArgumentType::Numeric, ArgumentType::Numeric],
                 return_type: ReturnType::String,
             }),
+            "indexOf" | "lastIndexOf" => Some(FunctionSignature {
+                name: function_name.to_string(),
+                required_args: 1,
+                optional_args: 0,
+                input_requirements: InputRequirement::Singleton,
+                input_type: Some(ArgumentType::String),
+                argument_types: vec![ArgumentType::String],
+                return_type: ReturnType::Numeric,
+            }),
             "startsWith" | "endsWith" | "contains" => Some(FunctionSignature {
                 name: function_name.to_string(),
                 required_args: 1,
@@ -892,33 +901,28 @@ impl FunctionAnalyzer {
                 argument_types: vec![ArgumentType::String],
                 return_type: ReturnType::Boolean,
             }),
-            "matches" | "replaceMatches" | "replace" | "upper" | "lower" | "toChars"
-            | "indexOf" | "trim" | "split" | "join" | "encode" | "decode" => {
-                Some(FunctionSignature {
-                    name: function_name.to_string(),
-                    required_args: if matches!(
-                        function_name,
-                        "upper" | "lower" | "toChars" | "trim"
-                    ) {
-                        0
-                    } else {
-                        1
-                    },
-                    optional_args: if matches!(function_name, "replaceMatches" | "replace") {
-                        1
-                    } else {
-                        0
-                    },
-                    input_requirements: InputRequirement::Singleton,
-                    input_type: Some(ArgumentType::String),
-                    argument_types: vec![ArgumentType::String],
-                    return_type: if matches!(function_name, "matches") {
-                        ReturnType::Boolean
-                    } else {
-                        ReturnType::String
-                    },
-                })
-            }
+            "matches" | "replaceMatches" | "replace" | "upper" | "lower" | "toChars" | "trim"
+            | "split" | "join" | "encode" | "decode" => Some(FunctionSignature {
+                name: function_name.to_string(),
+                required_args: if matches!(function_name, "upper" | "lower" | "toChars" | "trim") {
+                    0
+                } else {
+                    1
+                },
+                optional_args: if matches!(function_name, "replaceMatches" | "replace") {
+                    1
+                } else {
+                    0
+                },
+                input_requirements: InputRequirement::Singleton,
+                input_type: Some(ArgumentType::String),
+                argument_types: vec![ArgumentType::String],
+                return_type: if matches!(function_name, "matches") {
+                    ReturnType::Boolean
+                } else {
+                    ReturnType::String
+                },
+            }),
 
             // Context functions (no input required)
             "now" | "today" | "timeOfDay" => Some(FunctionSignature {

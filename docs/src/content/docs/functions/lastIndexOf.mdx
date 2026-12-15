@@ -8,7 +8,8 @@ sidebar:
 
 **Category**: String
 
-Returns the zero-based index of the last occurrence of the substring, or -1 if not found
+Returns the zero-based index of the last occurrence of the substring, or -1 if not found. Positions count Unicode scalar values. Both operands must be single strings. An empty collection on either side produces an empty collection.
+Searching for the empty string (`''`) returns the length of the input string.
 
 ## Signature
 
@@ -23,6 +24,5 @@ Returns the zero-based index of the last occurrence of the substring, or -1 if n
 ```
 
 ```fhirpath
-Patient.name.family.lastIndexOf('son')
+Patient.name.family.select($this.lastIndexOf('son'))
 ```
-

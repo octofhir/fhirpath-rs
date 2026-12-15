@@ -62,7 +62,7 @@ impl PureFunctionEvaluator for ContainsFunctionEvaluator {
     }
 
     fn evaluate_sync(&self, input: Collection, args: Vec<Collection>) -> Result<EvaluationResult> {
-        super::string_predicate::evaluate("contains", &input, &args, |text, pattern| {
+        super::string_search::predicate("contains", &input, &args, |text, pattern| {
             text.contains(pattern)
         })
     }

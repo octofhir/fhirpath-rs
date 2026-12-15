@@ -85,6 +85,12 @@ each name, use `Patient.name.given.select($this.upper())`.
 an empty collection, while a valid start with a zero length gives one
 empty string.
 
+`indexOf()` and `lastIndexOf()` require one string on each side. The
+former collection lookup behavior could produce an item index where a
+character offset was expected. To get the first position of a character
+in each name use `Patient.name.given.select($this.indexOf('a'))`.
+For a membership check use `'Alice' in Patient.name.given`.
+
 ## Date conversion
 
 `toDate()` and `convertsToDate()` accept ISO dates at year, month and day

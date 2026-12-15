@@ -8,7 +8,8 @@ sidebar:
 
 **Category**: String
 
-Returns the zero-based index of the first occurrence of the substring, or -1 if not found
+Returns the zero-based index of the first occurrence of the substring, or -1 if not found. Positions count Unicode scalar values. Both operands must be single strings. An empty collection on either side produces an empty collection.
+Searching for the empty string (`''`) returns zero.
 
 ## Signature
 
@@ -23,6 +24,5 @@ Returns the zero-based index of the first occurrence of the substring, or -1 if 
 ```
 
 ```fhirpath
-Patient.name.family.indexOf('Doe')
+Patient.name.family.select($this.indexOf('Doe'))
 ```
-

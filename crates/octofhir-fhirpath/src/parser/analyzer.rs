@@ -1242,6 +1242,7 @@ impl SemanticAnalyzer {
                 | "lower"
                 | "toChars"
                 | "indexOf"
+                | "lastIndexOf"
                 | "trim"
                 | "split"
                 | "join"
