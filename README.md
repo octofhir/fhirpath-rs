@@ -9,6 +9,22 @@
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="License: MIT OR Apache-2.0"></a>
 </p>
 
+## Try FHIRPath without Rust
+
+On macOS or Linux, install the [OctoFHIR CLI](https://github.com/octofhir/fhir-toolbox/tree/main/cli)
+with Homebrew. Pipe a synthetic R4 Patient into a local query.
+
+```sh
+brew install octofhir/tap/octofhir
+echo '{"resourceType":"Patient","name":[{"given":["Ada","Louise"]}]}' |
+  octofhir --offline path 'name.given.first()' -
+```
+
+The final `-` reads standard input. The result is `-: ["Ada"]`.
+Follow the [Patient walkthrough](https://github.com/octofhir/.github/tree/main/examples/patient-r4)
+to validate a profile, use WebAssembly or [connect an MCP client](https://github.com/octofhir/.github/tree/main/examples/patient-r4#connect-an-mcp-client).
+For Rust applications, [embed the FHIRPath library](#library) directly.
+
 ## Supported Versions
 
 | | Version |
@@ -20,6 +36,11 @@
 | **SQL on FHIR** | `getResourceKey()` / `getReferenceKey()` behind the `sql-on-fhir` feature |
 | **Rust** | 1.98 or newer (MSRV, `rust-version` in `Cargo.toml`), edition 2024 |
 
+The [R6 test report](TEST_COVERAGE_OFFICIAL_R6.md) measures the official suite.
+The standalone [FHIRPath CLI server](crates/fhirpath-cli/src/cli/server/registry.rs)
+currently uses the R5 model for R6 requests. See [conformance and benchmark reports](https://github.com/octofhir/.github/tree/main/reports)
+for test inputs, limitations and reproduction steps.
+
 ## 🔌 Pluggable Architecture
 
 **This library is highly pluggable.** In production, you can use our ModelProvider and other ecosystem components, or create your own custom implementations. The architecture supports:
@@ -29,7 +50,7 @@
 - User-defined function registries and extensions
 - Custom evaluation contexts and variables
 
-**Production-ready CLI**: Our CLI already integrates all ecosystem providers and can be used on a daily basis for FHIRPath evaluation, REPL sessions, and server mode.
+The standalone [FHIRPath CLI](crates/fhirpath-cli/README.md) supports expression evaluation, a REPL and server mode.
 
 **Docs**: [API Documentation](https://docs.rs/octofhir-fhirpath) | **Spec coverage**: [TEST_COVERAGE.md](TEST_COVERAGE.md) | **Benchmarks**: [benchmark.md](benchmark.md) | **CLI**: [crates/fhirpath-cli/README.md](crates/fhirpath-cli/README.md) | **License**: MIT OR Apache-2.0
 
