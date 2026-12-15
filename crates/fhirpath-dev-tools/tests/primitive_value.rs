@@ -64,3 +64,28 @@ async fn a_primitive_value_is_a_system_value() {
         Vec::<Value>::new()
     );
 }
+
+#[tokio::test]
+async fn get_value_requires_a_single_primitive_and_returns_its_system_value() {
+    for expression in [
+        "item.linkId.getValue()",
+        "item.first().getValue()",
+        "(1 'kg').getValue()",
+        "status.getValue().value",
+    ] {
+        assert!(evaluate(expression).await.is_empty(), "{expression}");
+    }
+    assert_eq!(evaluate("status.getValue()").await, [json!("completed")]);
+    assert_eq!(
+        evaluate("status.getValue().type().namespace").await,
+        [json!("System")]
+    );
+    assert_eq!(
+        evaluate("status.getValue().type().name").await,
+        [json!("String")]
+    );
+    assert_eq!(
+        evaluate("item.answer.value.getValue()").await,
+        [json!(true)]
+    );
+}

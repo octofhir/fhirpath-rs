@@ -64,51 +64,25 @@ impl PureFunctionEvaluator for GetValueFunctionEvaluator {
             ));
         }
 
-        if input.is_empty() {
-            return Ok(EvaluationResult {
-                value: Collection::empty(),
-            });
+        // getValue() operates on a single primitive. In particular, it
+        // doesn't project over a collection or unwrap a complex Quantity.
+        if input.len() != 1 {
+            return Ok(EvaluationResult::new(Collection::empty()));
         }
-
-        // For primitive types, return the value without extensions (wrapped_primitive_element stripped)
-        let mut results = Vec::new();
-        for item in input {
-            let stripped = match item {
-                FhirPathValue::Boolean(v, ti, _) => FhirPathValue::Boolean(v, ti, None),
-                FhirPathValue::Integer(v, ti, _) => FhirPathValue::Integer(v, ti, None),
-                FhirPathValue::Decimal(v, ti, _) => FhirPathValue::Decimal(v, ti, None),
-                FhirPathValue::String(v, ti, _) => FhirPathValue::String(v, ti, None),
-                FhirPathValue::Date(v, ti, _) => FhirPathValue::Date(v, ti, None),
-                FhirPathValue::DateTime(v, ti, _) => FhirPathValue::DateTime(v, ti, None),
-                FhirPathValue::Time(v, ti, _) => FhirPathValue::Time(v, ti, None),
-                FhirPathValue::Quantity {
-                    value,
-                    unit,
-                    code,
-                    system,
-                    ucum_unit,
-                    calendar_unit,
-                    type_info,
-                    primitive_element: _,
-                } => FhirPathValue::Quantity {
-                    value,
-                    unit,
-                    code,
-                    system,
-                    ucum_unit,
-                    calendar_unit,
-                    type_info,
-                    primitive_element: None,
-                },
-                // For non-primitive types, return empty (no system value)
-                _ => continue,
-            };
-            results.push(stripped);
-        }
-
-        Ok(EvaluationResult {
-            value: Collection::from_values(results),
-        })
+        // Construct System values so FHIR type metadata, ids and extensions
+        // cannot leak through the result (e.g. code becomes System.String).
+        let value = match input.into_iter().next().unwrap() {
+            FhirPathValue::Boolean(v, ..) => FhirPathValue::boolean(v),
+            FhirPathValue::Integer(v, ti, _) if ti.type_name == "Long" => FhirPathValue::long(v),
+            FhirPathValue::Integer(v, ..) => FhirPathValue::integer(v),
+            FhirPathValue::Decimal(v, ..) => FhirPathValue::decimal(v),
+            FhirPathValue::String(v, ..) => FhirPathValue::string(v),
+            FhirPathValue::Date(v, ..) => FhirPathValue::date(v),
+            FhirPathValue::DateTime(v, ..) => FhirPathValue::datetime(v),
+            FhirPathValue::Time(v, ..) => FhirPathValue::time(v),
+            _ => return Ok(EvaluationResult::new(Collection::empty())),
+        };
+        Ok(EvaluationResult::new(Collection::single(value)))
     }
 
     fn metadata(&self) -> &FunctionMetadata {
