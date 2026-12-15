@@ -1,3 +1,25 @@
+## [0.5.14](https://github.com/octofhir/fhirpath-rs/compare/v0.5.13...v0.5.14) (2026-12-15)
+
+- chore: replace yanked lockfile entries and simplify REPL checks ([39e18d7](https://github.com/octofhir/fhirpath-rs/commit/39e18d73e7645c9e06016daec524d1d57cdb73c5))
+- perf: borrow string search and substring arguments during synchronous evaluation ([1016e58](https://github.com/octofhir/fhirpath-rs/commit/1016e58e9cc4392c3754141f2080e92d77a70f7e))
+- fix: use the selected release version in the changelog and pin release sources ([d871cbe](https://github.com/octofhir/fhirpath-rs/commit/d871cbec923a99c4b073fccf2edfd5ea52bbed86))
+- fix: require singleton strings for indexOf and lastIndexOf ([64dca5c](https://github.com/octofhir/fhirpath-rs/commit/64dca5cffc5d8381229d6c1654fbf40cd723effb))
+- fix: count Unicode scalars in a singleton string with length() ([a985348](https://github.com/octofhir/fhirpath-rs/commit/a9853489eca6012f0335c10987d9ff7af1be5fb2))
+- test: expand AdministrativeGender from published R5 fixtures in both runners ([b1f80cf](https://github.com/octofhir/fhirpath-rs/commit/b1f80cf81e78aee82ac79b5d2bf5d8148d3ce5c7))
+- fix: require a singleton receiver for FHIRPath string transformations ([000c747](https://github.com/octofhir/fhirpath-rs/commit/000c747bec9903955dc8e709f808f7f9707a37d7))
+- feat: opt into ordered FHIRPath equivalence per context and CLI evaluation ([94e0164](https://github.com/octofhir/fhirpath-rs/commit/94e01646f361850af6dd519f1a7efe2410b7b48a))
+- Refresh the FHIRPath 3.1 ballot snapshot and verify pinned sources offline in CI ([9b7d50a](https://github.com/octofhir/fhirpath-rs/commit/9b7d50aa76fc363fd040a53c49b467e745962392))
+- fix: align complete UCUM units before FHIRPath multiplication and division ([3129300](https://github.com/octofhir/fhirpath-rs/commit/31293003215ee55dbe36c6cb73678699db134f02))
+- feat: construct ordered collections with list and accept combine preserveOrder ([193469f](https://github.com/octofhir/fhirpath-rs/commit/193469fb1d75b6d8fcecc16a8436b5e5ba65f43d))
+- Require singleton strings on both sides of FHIRPath string predicates ([74821be](https://github.com/octofhir/fhirpath-rs/commit/74821be4347bd0fcf342d89c315c62af2fcf2eb0))
+- Align repeating primitive values with their FHIR JSON extensions ([e0ce1a3](https://github.com/octofhir/fhirpath-rs/commit/e0ce1a3cf4456a114c51217ce0a991009e76031e))
+- Return a single System primitive from FHIR getValue() ([fcccb98](https://github.com/octofhir/fhirpath-rs/commit/fcccb9877ea6ecfe4483cdcb0eee8b3cf5244264))
+- Require singleton quantities after numeric conversion in comparable() ([18372eb](https://github.com/octofhir/fhirpath-rs/commit/18372eb6ae0ecbc759aaebe0ee88cf3d081485a3))
+- Compare known calendar fields before treating Date and DateTime equality as uncertain ([b2ea054](https://github.com/octofhir/fhirpath-rs/commit/b2ea054bd162b6e13614adf4e7a072b91ef82a6d))
+- Preserve date precision when ordering Date and DateTime operands ([5d9711f](https://github.com/octofhir/fhirpath-rs/commit/5d9711f2c0e21163f6a5aba6c27e98bf5cab2f4f))
+- Resolve relative and versioned references to a standalone host from contained resources ([7575d86](https://github.com/octofhir/fhirpath-rs/commit/7575d86aceda2a40ad74cd0d86f7a773afaea1c5))
+- Resolve named fragments against the host root in prepared invariants ([2077970](https://github.com/octofhir/fhirpath-rs/commit/2077970bfe30dd3cf55a2d6c0c819a19cf6a68f8))
+
 # [0.5.13](https://github.com/octofhir/fhirpath-rs/compare/v0.5.12...v0.5.13) (2026-12-15)
 
 
