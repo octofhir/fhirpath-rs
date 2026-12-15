@@ -1,4 +1,4 @@
-# [0.6.0](https://github.com/octofhir/fhirpath-rs/compare/v0.5.12...v0.6.0) (2026-12-15)
+# [0.5.13](https://github.com/octofhir/fhirpath-rs/compare/v0.5.12...v0.5.13) (2026-12-15)
 
 
 ### Bug Fixes

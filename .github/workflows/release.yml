@@ -220,25 +220,38 @@ jobs:
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
 
-      - name: Update version in Cargo.toml
+      - name: Generate changelog for the selected version
+        env:
+          VERSION: ${{ needs.calculate-version.outputs.version }}
         run: |
-          sed -i "s/^version = \".*\"/version = \"${{ needs.calculate-version.outputs.version }}\"/" Cargo.toml
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git log --no-merges --format="- %s ([%h]($repo/commit/%H))" \
+            --invert-grep --grep='^chore: bump version to ' "$previous..HEAD" > changes.md
+          test -s changes.md
+          {
+            echo "## [$VERSION]($repo/compare/$previous...v$VERSION) ($(date -u +%F))"
+            echo
+            cat changes.md
+            echo
+            cat CHANGELOG.md
+          } > CHANGELOG.next
+          mv CHANGELOG.next CHANGELOG.md
+          cat >> changes.md <<'NOTES'
 
-      - name: Generate changelog
-        id: changelog
-        uses: TriPSs/conventional-changelog-action@v6
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          version-file: './Cargo.toml'
-          version-path: 'workspace.package.version'
-          skip-version-file: true
-          skip-commit: true
-          skip-tag: true
-          output-file: 'CHANGELOG.md'
-          release-count: 0
-          preset: 'angular'
-          git-user-name: 'GitHub Actions'
-          git-user-email: 'actions@github.com'
+          ---
+
+          ## Available Binaries
+          - `octofhir-fhirpath-linux-x64` - Linux x86_64 (glibc)
+          - `octofhir-fhirpath-macos-x64` - macOS Intel
+          - `octofhir-fhirpath-macos-arm64` - macOS Apple Silicon
+          - `octofhir-fhirpath-windows-x64.exe` - Windows x86_64
+
+          ## Crates.io
+          [octofhir-fhirpath ${{ needs.calculate-version.outputs.version }}](https://crates.io/crates/octofhir-fhirpath/${{ needs.calculate-version.outputs.version }})
+
+          **Commit:** ${{ github.sha }}
+          NOTES
 
       - name: Upload changelog artifact
         uses: actions/upload-artifact@v7
@@ -257,23 +270,10 @@ jobs:
         id: create-release
         uses: softprops/action-gh-release@v3
         with:
+          target_commitish: ${{ github.sha }}
           tag_name: v${{ needs.calculate-version.outputs.version }}
           name: Release ${{ needs.calculate-version.outputs.version }}
-          body: |
-            ${{ steps.changelog.outputs.clean_changelog }}
-
-            ---
-
-            ## Available Binaries
-            - `octofhir-fhirpath-linux-x64` - Linux x86_64 (glibc)
-            - `octofhir-fhirpath-macos-x64` - macOS Intel
-            - `octofhir-fhirpath-macos-arm64` - macOS Apple Silicon
-            - `octofhir-fhirpath-windows-x64.exe` - Windows x86_64
-
-            ## Crates.io
-            The `octofhir-fhirpath` crate is published to crates.io with version `${{ needs.calculate-version.outputs.version }}`
-
-            **Commit:** ${{ github.sha }}
+          body_path: changes.md
           prerelease: false
           generate_release_notes: false
           files: |
