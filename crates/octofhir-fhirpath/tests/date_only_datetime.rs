@@ -172,3 +172,15 @@ async fn ordering_promotes_dates_without_inventing_time_precision() {
     }
     assert!(failed.is_empty(), "{failed:?}");
 }
+
+#[tokio::test]
+async fn mixed_date_equality_stops_at_the_first_known_difference() {
+    for (date, datetime) in [("@2024", "@2025-01T"), ("@2024-02-29", "@2024-03-01T00:00")] {
+        for (left, right) in [(date, datetime), (datetime, date)] {
+            assert_eq!(evaluate(&format!("{left} = {right}")).await, [json!(false)]);
+            assert_eq!(evaluate(&format!("{left} != {right}")).await, [json!(true)]);
+        }
+    }
+    assert!(evaluate("@2024-01T != @2024").await.is_empty());
+    assert!(evaluate("@2024 = @2024-01T").await.is_empty());
+}

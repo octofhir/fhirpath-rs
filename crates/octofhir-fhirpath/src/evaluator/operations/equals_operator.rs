@@ -177,17 +177,14 @@ impl EqualsOperatorEvaluator {
             // Time equality
             (FhirPathValue::Time(l, _, _), FhirPathValue::Time(r, _, _)) => time_equality(l, r),
 
-            // A Date converts to a DateTime (FHIRPath's implicit conversion):
-            // `@2012-04-15 = @2012-04-15T` is true. At different precisions,
-            // as between any two DateTimes, the result is empty.
+            // Promote Date without filling in missing components. As for two
+            // DateTimes, a known difference takes precedence over an unknown
+            // component: @2024 = @2025-01T is false, @2024 = @2024-01T is empty.
             (FhirPathValue::Date(d, _, _), FhirPathValue::DateTime(dt, _, _))
             | (FhirPathValue::DateTime(dt, _, _), FhirPathValue::Date(d, _, _)) => {
-                let date = PrecisionDateTime::from_date(d);
-                if date.precision != dt.precision || date.tz_specified != dt.tz_specified {
-                    None
-                } else {
-                    Some(date == *dt)
-                }
+                PrecisionDateTime::from_date(d)
+                    .partial_cmp(dt)
+                    .map(std::cmp::Ordering::is_eq)
             }
             // Date vs Time are never equal
             (FhirPathValue::Date(_, _, _), FhirPathValue::Time(_, _, _)) => Some(false),
