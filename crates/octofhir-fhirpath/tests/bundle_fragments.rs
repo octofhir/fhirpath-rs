@@ -63,3 +63,43 @@ async fn a_missing_fragment_cannot_borrow_a_neighbours_target() {
         [false, true, true, true]
     );
 }
+
+#[tokio::test]
+async fn exact_full_urls_resolve_without_logical_ids() {
+    let urn = "urn:uuid:01c31a2f-321d-4c6e-8349-206af8a88088";
+    let url = "https://records.example/Patient/123";
+    let bundle = json!({"resourceType":"Bundle","type":"collection","entry":[
+        {"resource":{"resourceType":"Observation","subject":{"reference":urn}}},
+        {"resource":{"resourceType":"Observation","subject":{"reference":url}}},
+        {"fullUrl":urn,"resource":{"resourceType":"Patient","active":true}},
+        {"fullUrl":url,"resource":{"resourceType":"Patient","id":"123","active":false}}
+    ]});
+    let expressions = [
+        "entry.resource.subject.resolve().count() = 2",
+        "entry.resource.subject.first().resolve().where(active = true).exists()",
+        "entry.resource.subject.last().resolve().where(active = false).exists()",
+        "'Patient/123'.resolve().where(active = false).exists()",
+        "'https://other.example/Patient/123'.resolve().empty()",
+        "'urn:uuid:missing'.resolve().empty()",
+    ];
+    assert_eq!(
+        invariants(bundle, &expressions).await,
+        vec![true; expressions.len()]
+    );
+}
+
+#[tokio::test]
+async fn an_ambiguous_full_url_does_not_pick_the_last_version() {
+    let bundle = json!({"resourceType":"Bundle","type":"history","entry":[
+        {"fullUrl":"https://records.example/Patient/1","resource":{"resourceType":"Patient","id":"1","meta":{"versionId":"1"}}},
+        {"fullUrl":"https://records.example/Patient/1","resource":{"resourceType":"Patient","id":"1","meta":{"versionId":"2"}}}
+    ]});
+    assert_eq!(
+        invariants(
+            bundle,
+            &["'https://records.example/Patient/1'.resolve().empty()"]
+        )
+        .await,
+        [true]
+    );
+}

@@ -48,6 +48,12 @@ They are separate from the R5 and R6 FHIRPath suite counts above.
 cargo test --locked -p octofhir-fhirpath --test bundle_fragments --test resource_scope
 ```
 
+- [Enrollment Bundle](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-enrl.json)
+  uses UUID URNs for the MessageHeader sender and focus. Two local probes
+  against this fixture check `entry.first().resource.sender.resolve().ofType(Organization).exists()`
+  and `entry.first().resource.focus.resolve().ofType(List).exists()`.
+  The tests cover exact URN and HTTPS matches, resources without a logical
+  ID and ambiguous full URLs. Only unique absolute addresses resolve locally.
 - [Bundle fragment resolution](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-resolve-deep-profile.json)
   checks that every Observation can resolve its Device. A `#local` reference
   must resolve inside its own entry, including when two entries use the same ID.

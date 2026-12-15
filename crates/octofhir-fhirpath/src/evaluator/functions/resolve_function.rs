@@ -93,6 +93,44 @@ impl ResolveFunctionEvaluator {
         cache_guard.insert(BUNDLE_INDEX_MARKER.to_string(), FhirNode::Null);
     }
 
+    /// Absolute References match an entry's fullUrl verbatim, even without
+    /// a logical id. Index only on demand, separately from Type/id aliases.
+    fn resolve_full_url(&self, reference: &str, context: &EvaluationContext) -> Option<FhirNode> {
+        let root = context
+            .get_variable("%rootResource")
+            .or_else(|| context.root_resource_value())?;
+        let bundle = root.unwrap_json()?;
+        if bundle["resourceType"].as_str() != Some("Bundle") {
+            return None;
+        }
+        let marker = format!("bundle-full-url:{}", bundle.identity()?);
+        let cache = context.resolved_nodes().pin();
+        if cache.get(&marker).is_none() {
+            let mut entries = std::collections::HashMap::new();
+            for entry in bundle["entry"].as_array()? {
+                if let Some(url) = entry["fullUrl"].as_str()
+                    && let Some(resource) = entry.get("resource")
+                    && resource["resourceType"].as_str().is_some()
+                {
+                    // A history Bundle can carry several versions at a single
+                    // address. Without a unique target, leave it unresolved.
+                    entries
+                        .entry(url)
+                        .and_modify(|v| *v = None)
+                        .or_insert(Some(resource));
+                }
+            }
+            for (url, target) in entries {
+                if let Some(resource) = target {
+                    cache.insert(format!("{marker}:{url}"), resource.clone());
+                }
+            }
+            // Pin the owner for the lifetime of keys based on its identity.
+            cache.insert(marker.clone(), bundle.clone());
+        }
+        cache.get(&format!("{marker}:{reference}")).cloned()
+    }
+
     fn resolve_contained_reference_from_json(
         &self,
         resource_json: &FhirNode,
@@ -188,6 +226,10 @@ impl ResolveFunctionEvaluator {
                 context.root_resource_value()?.unwrap_json()?,
                 id,
             );
+        }
+
+        if !reference.starts_with('#') && reference.contains(':') {
+            return self.resolve_full_url(reference, context);
         }
 
         // Build cache key based on reference form
@@ -289,7 +331,7 @@ impl ResolveFunctionEvaluator {
         context: &EvaluationContext,
     ) -> Option<FhirNode> {
         // Only resolve Type/id references on server
-        if reference.starts_with('#') || !reference.contains('/') {
+        if reference.starts_with('#') || reference.contains(':') || !reference.contains('/') {
             return None;
         }
 
