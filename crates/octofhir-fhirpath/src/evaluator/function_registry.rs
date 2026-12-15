@@ -408,9 +408,16 @@ pub(crate) fn focus_is_null(metadata: &FunctionMetadata, input: &Collection) -> 
             FunctionCategory::StringManipulation
                 | FunctionCategory::Math
                 | FunctionCategory::Conversion
-        ) && input
-            .iter()
-            .all(|value| matches!(value, FhirPathValue::Empty)))
+        ) && input.iter().all(|value| match value {
+            FhirPathValue::Empty => true,
+            // A metadata-only primitive is an element for navigation, but
+            // there is no scalar for a string, math or conversion function.
+            FhirPathValue::Resource(_, ty, _) => {
+                let name = ty.name.as_deref().unwrap_or(&ty.type_name);
+                crate::typing::is_primitive_type(name) || name == "integer64"
+            }
+            _ => false,
+        }))
 }
 
 /// Pure function evaluator trait for business logic functions

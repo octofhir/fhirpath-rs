@@ -1154,6 +1154,8 @@ impl Evaluator {
                                 .navigate_property_with_flattening(
                                     property_value,
                                     &property_type_info,
+                                    json,
+                                    identifier,
                                 )
                                 .await?;
                             result_values.extend(flattened_values);
@@ -1204,6 +1206,8 @@ impl Evaluator {
                                 .navigate_property_with_flattening(
                                     property_value,
                                     &fallback_type_info,
+                                    json,
+                                    identifier,
                                 )
                                 .await?;
                             result_values.extend(flattened_values);
@@ -1261,6 +1265,8 @@ impl Evaluator {
                                         .navigate_property_with_flattening(
                                             property_value,
                                             &property_type_info,
+                                            json,
+                                            identifier,
                                         )
                                         .await?;
                                     result_values.extend(flattened_values);
@@ -1298,6 +1304,8 @@ impl Evaluator {
                                         .navigate_property_with_flattening(
                                             property_value,
                                             &fallback_type_info,
+                                            json,
+                                            identifier,
                                         )
                                         .await?;
                                     result_values.extend(flattened_values);
@@ -1512,18 +1520,16 @@ impl Evaluator {
 
                     // Handle array vs single values
                     match property_value {
-                        FhirNode::Array(array) => {
-                            for item in array.iter() {
-                                let wrapped_value = self
-                                    .wrap_json_with_type(
-                                        item,
-                                        &choice_type_info,
-                                        &property_name,
-                                        json,
-                                    )
-                                    .await?;
-                                results.push(wrapped_value);
-                            }
+                        FhirNode::Array(_) => {
+                            results.extend(
+                                self.navigate_property_with_flattening(
+                                    property_value,
+                                    &choice_type_info,
+                                    json,
+                                    &property_name,
+                                )
+                                .await?,
+                            );
                         }
                         _ => {
                             let wrapped_value = self
@@ -1846,7 +1852,12 @@ impl Evaluator {
 
                 // Process the value(s) with proper type information
                 let choice_values = self
-                    .navigate_property_with_flattening(property_value, &choice_type_info)
+                    .navigate_property_with_flattening(
+                        property_value,
+                        &choice_type_info,
+                        json,
+                        &choice_property,
+                    )
                     .await?;
                 results.extend(choice_values);
             }
@@ -2011,6 +2022,8 @@ impl Evaluator {
         &self,
         property_value: &crate::core::node::FhirNode,
         type_info: &crate::core::model_provider::TypeInfo,
+        parent: &crate::core::node::FhirNode,
+        property: &str,
     ) -> Result<Vec<FhirPathValue>> {
         use crate::core::node::FhirNode;
         let mut results = Vec::new();
@@ -2029,6 +2042,28 @@ impl Evaluator {
                         name: type_info.name.clone(),
                         is_empty: Some(false),
                     });
+
+                // Repeating FHIR primitives use parallel JSON arrays. A null in
+                // the value array can still represent an element, and omitted
+                // suffixes on either side are implicitly padded with nulls.
+                if let Some(metadata) = parent
+                    .primitive_sibling(property)
+                    .and_then(FhirNode::as_array)
+                {
+                    for index in 0..arr.len().max(metadata.len()) {
+                        let meta = metadata.get(index).filter(|node| node.is_object());
+                        if let Some(value) = arr.get(index).filter(|node| !node.is_null()) {
+                            results.push(self.wrap_primitive(value, &element_type_info, meta)?);
+                        } else if let Some(meta) = meta {
+                            results.push(FhirPathValue::Resource(
+                                meta.clone(),
+                                element_type_info.clone(),
+                                None,
+                            ));
+                        }
+                    }
+                    return Ok(results);
+                }
 
                 for element in arr.iter() {
                     let fhir_value = match element {
@@ -2210,9 +2245,19 @@ impl Evaluator {
         property_name: &str,
         parent_object: &crate::core::node::FhirNode,
     ) -> Result<FhirPathValue> {
-        // Get primitive element for extensions if it exists
-        let primitive_element = self.get_primitive_element(parent_object, property_name);
+        self.wrap_primitive(
+            value,
+            type_info,
+            parent_object.primitive_sibling(property_name),
+        )
+    }
 
+    fn wrap_primitive(
+        &self,
+        value: &crate::core::node::FhirNode,
+        type_info: &Arc<crate::core::model_provider::TypeInfo>,
+        primitive_element: Option<&crate::core::node::FhirNode>,
+    ) -> Result<FhirPathValue> {
         // Handle temporal parsing for date/datetime/time types
         // Convert directly to appropriate FhirPathValue type instead of going through json_to_fhirpath_value
         let base_value = if self.is_temporal_type(&type_info.type_name) {
@@ -2222,7 +2267,8 @@ impl Evaluator {
         };
 
         // Build wrapped primitive element with extensions if present
-        let wrapped_primitive = primitive_element.map(|pe_json| {
+        let wrapped_primitive = primitive_element.map(|node| {
+            let pe_json = node.to_json();
             // Parse primitive element JSON to extract extensions
             let mut wrapped = crate::core::WrappedPrimitiveElement::new();
             if let Some(exts) = pe_json.get("extension").and_then(|e| e.as_array()) {
@@ -2395,18 +2441,6 @@ impl Evaluator {
             .filter(|item| item.is_object())
             .map(|item| FhirPathValue::Resource(item.clone(), element_type_info.clone(), None))
             .collect()
-    }
-
-    /// Get primitive element for a property (for extension support)
-    fn get_primitive_element(
-        &self,
-        parent_object: &crate::core::node::FhirNode,
-        property_name: &str,
-    ) -> Option<std::sync::Arc<serde_json::Value>> {
-        // Check for _propertyName pattern for primitive extensions
-        parent_object
-            .primitive_sibling(property_name)
-            .map(|pe| std::sync::Arc::new(pe.to_json()))
     }
 
     /// Navigate contained resources with proper type information

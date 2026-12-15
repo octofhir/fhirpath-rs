@@ -58,3 +58,44 @@ async fn several_items_do_not_have_a_value() {
 async fn a_primitive_with_only_extensions_has_no_value() {
     assert_eq!(evaluate("name.given.first().hasValue()").await, Some(false));
 }
+
+#[tokio::test]
+async fn repeating_primitive_metadata_stays_at_its_original_index() {
+    let ext = |label| json!({"extension":[{"url":"https://example.org/x","valueString":label}]});
+    let patient = FhirPathValue::resource(json!({"resourceType":"Patient","name":[
+        {"given":[null,"Ana","Ben"],"_given":[ext("missing"), ext("known"), null, ext("last")]},
+        {"given":["Cal","Dan"],"_given":[ext("cal")]}
+    ]}));
+    let model = Arc::new(EmptyModelProvider);
+    let context =
+        EvaluationContext::new(Collection::single(patient), model.clone(), None, None, None);
+    let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model)
+        .await
+        .unwrap();
+    for (expr, expected) in [
+        ("name.given.count()", json!([6])),
+        ("name.given[3].hasValue()", json!([false])),
+        ("name.given[1].getValue()", json!(["Ana"])),
+        (
+            "name.given.where(hasValue()).select(getValue())",
+            json!(["Ana", "Ben", "Cal", "Dan"]),
+        ),
+        (
+            "name.given.extension('https://example.org/x').valueString",
+            json!(["missing", "known", "last", "cal"]),
+        ),
+        ("name.given.last().extension.empty()", json!([true])),
+    ] {
+        let values = engine.evaluate(expr, &context).await.unwrap().value;
+        assert_eq!(
+            json!(
+                values
+                    .iter()
+                    .map(FhirPathValue::to_json_value)
+                    .collect::<Vec<_>>()
+            ),
+            expected,
+            "{expr}"
+        );
+    }
+}
