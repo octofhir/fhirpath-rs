@@ -52,3 +52,21 @@ async fn a_quantity_literal_has_its_unit_as_its_code() {
     assert_eq!(evaluate("(5 'mg').code").await, [json!("mg")]);
     assert_eq!(evaluate("(1 year).code").await, [json!("year")]);
 }
+
+#[tokio::test]
+async fn comparable_requires_two_singleton_quantities_after_conversion() {
+    for expr in [
+        "(1 'cm' | 2 'cm').comparable(3 'cm')",
+        "1 'cm'.comparable(2 'cm' | 3 'cm')",
+        "'abc'.comparable('abc')",
+        "1 'cm'.comparable(true)",
+        "true.comparable(false)",
+        "{}.comparable(1)",
+        "1.comparable({})",
+    ] {
+        assert!(evaluate(expr).await.is_empty(), "{expr}");
+    }
+    assert_eq!(evaluate("1.comparable(2.0)").await, [json!(true)]);
+    assert_eq!(evaluate("2 '1'.comparable(3)").await, [json!(true)]);
+    assert_eq!(evaluate("1 'cm'.comparable(1 's')").await, [json!(false)]);
+}

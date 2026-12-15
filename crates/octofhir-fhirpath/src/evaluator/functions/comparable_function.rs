@@ -1,6 +1,6 @@
 //! Comparable function implementation
 //!
-//! The comparable function checks if two values can be compared.
+//! The comparable function checks if two quantities can be compared.
 //! Syntax: value1.comparable(value2)
 
 use std::sync::Arc;
@@ -24,7 +24,7 @@ impl ComparableFunctionEvaluator {
         Arc::new(Self {
             metadata: FunctionMetadata {
                 name: "comparable".to_string(),
-                description: "Checks if two values can be compared".to_string(),
+                description: "Checks if two singleton quantities have comparable units".to_string(),
                 signature: FunctionSignature {
                     input_type: "Any".to_string(),
                     parameters: vec![FunctionParameter {
@@ -50,35 +50,6 @@ impl ComparableFunctionEvaluator {
             },
         })
     }
-
-    /// Check if two FhirPath values are comparable
-    fn are_comparable(&self, left: &FhirPathValue, right: &FhirPathValue) -> bool {
-        match (left, right) {
-            // Same types are generally comparable
-            (FhirPathValue::String(_, _, _), FhirPathValue::String(_, _, _)) => true,
-            (FhirPathValue::Boolean(_, _, _), FhirPathValue::Boolean(_, _, _)) => true,
-            (FhirPathValue::Integer(_, _, _), FhirPathValue::Integer(_, _, _)) => true,
-            (FhirPathValue::Decimal(_, _, _), FhirPathValue::Decimal(_, _, _)) => true,
-            (FhirPathValue::Date(_, _, _), FhirPathValue::Date(_, _, _)) => true,
-            (FhirPathValue::DateTime(_, _, _), FhirPathValue::DateTime(_, _, _)) => true,
-            (FhirPathValue::Time(_, _, _), FhirPathValue::Time(_, _, _)) => true,
-
-            // Numeric types are comparable with each other
-            (FhirPathValue::Integer(_, _, _), FhirPathValue::Decimal(_, _, _)) => true,
-            (FhirPathValue::Decimal(_, _, _), FhirPathValue::Integer(_, _, _)) => true,
-
-            // Quantities are comparable when their units are commensurable; a number is a
-            // quantity with the unit '1' (`2 '1'.comparable(3)`).
-            (FhirPathValue::Quantity { .. }, _) | (_, FhirPathValue::Quantity { .. }) => {
-                let left = quantity_utils::number_as_quantity(left);
-                let right = quantity_utils::number_as_quantity(right);
-                quantity_utils::compare_quantity_values(left.as_ref(), right.as_ref()).is_some()
-            }
-
-            // Different types are generally not comparable
-            _ => false,
-        }
-    }
 }
 
 #[async_trait::async_trait]
@@ -99,25 +70,22 @@ impl PureFunctionEvaluator for ComparableFunctionEvaluator {
             ));
         }
 
-        // Handle empty input or arguments - propagate empty collections
-        if input.is_empty() || args[0].is_empty() {
-            return Ok(EvaluationResult {
-                value: crate::core::Collection::empty(),
-            });
+        // FHIRPath comparable(other: Quantity) returns empty unless both
+        // operands are singleton quantities after implicit numeric conversion.
+        if input.len() != 1 || args[0].len() != 1 {
+            return Ok(EvaluationResult::new(Collection::empty()));
         }
-
-        let mut results = Vec::new();
-
-        for left_value in &input {
-            for right_value in &args[0] {
-                let is_comparable = self.are_comparable(left_value, right_value);
-                results.push(FhirPathValue::boolean(is_comparable));
-            }
-        }
-
-        Ok(EvaluationResult {
-            value: crate::core::Collection::from(results),
-        })
+        let left = quantity_utils::number_as_quantity(&input[0]);
+        let right = quantity_utils::number_as_quantity(&args[0][0]);
+        let (left @ FhirPathValue::Quantity { .. }, right @ FhirPathValue::Quantity { .. }) =
+            (left.as_ref(), right.as_ref())
+        else {
+            return Ok(EvaluationResult::new(Collection::empty()));
+        };
+        let comparable = quantity_utils::compare_quantity_values(left, right).is_some();
+        Ok(EvaluationResult::new(Collection::single(
+            FhirPathValue::boolean(comparable),
+        )))
     }
 
     fn metadata(&self) -> &FunctionMetadata {
