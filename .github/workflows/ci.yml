@@ -63,6 +63,10 @@ jobs:
           cache-targets: true
           cache-on-failure: true
 
+      - name: Verify pinned FHIRPath specification and generated sections
+        if: matrix.rust == 'stable' && matrix.os == 'ubuntu-latest'
+        run: python3 spec/snapshot.py
+
       - name: Check formatting
         if: matrix.rust == 'stable' && matrix.os == 'ubuntu-latest'
         run: cargo fmt --all -- --check

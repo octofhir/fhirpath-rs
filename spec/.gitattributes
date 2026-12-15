@@ -1,0 +1,5 @@
+*.md text eol=lf
+# Keep Markdown line endings and trailing spaces in the upstream source and its excerpts.
+fhirpath-2026.md whitespace=-blank-at-eol
+§*.md whitespace=-blank-at-eol
+fhirpath.g4 text eol=lf
