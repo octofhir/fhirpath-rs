@@ -8,7 +8,7 @@ sidebar:
 
 **Category**: String
 
-Returns the length of the input string in characters (Unicode-aware)
+Counts Unicode scalar values in a single string. Empty input yields an empty collection. Use `count()` to count collection items or `select($this.length())` to measure each string.
 
 ## Signature
 
@@ -17,7 +17,7 @@ Returns the length of the input string in characters (Unicode-aware)
 ## Examples
 
 ```fhirpath
-Patient.name.family.length()
+Patient.name.family.select($this.length())
 ```
 
 ```fhirpath

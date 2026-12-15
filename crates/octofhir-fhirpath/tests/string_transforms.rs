@@ -11,6 +11,7 @@ async fn repeating_given_names_require_explicit_projection() {
     let context =
         test_context_with_json(r#"{"resourceType":"Patient","name":[{"given":["Äa","Ba"]}]}"#);
     for (method, expected) in [
+        ("length()", json!([2, 2])),
         ("upper()", json!(["ÄA", "BA"])),
         ("lower()", json!(["äa", "ba"])),
         ("substring(0,1)", json!(["Ä", "B"])),
@@ -53,4 +54,20 @@ async fn substring_distinguishes_empty_string_and_absent_result() {
         let result = engine.evaluate(expr, &context).await.expect(expr);
         assert_eq!(result.value.to_json_value(), json!(true), "{expr}");
     }
+}
+
+#[tokio::test]
+async fn length_counts_unicode_scalars_and_rejects_non_strings() {
+    let engine = test_engine().await;
+    let context = test_context_with_json(r#"{"resourceType":"Patient"}"#);
+    for (expr, n) in [
+        ("''.length()", 0),
+        ("'é🔥'.length()", 2),
+        ("'e\\u0301'.length()", 2),
+        ("list(1,2).count()", 2),
+    ] {
+        let result = engine.evaluate(expr, &context).await.expect(expr);
+        assert_eq!(result.value.to_json_value(), json!(n), "{expr}");
+    }
+    assert!(engine.evaluate("1.length()", &context).await.is_err());
 }

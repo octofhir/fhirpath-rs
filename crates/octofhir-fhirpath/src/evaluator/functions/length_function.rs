@@ -1,7 +1,7 @@
 //! Length function implementation
 //!
-//! The length function returns the number of items in a collection.
-//! Syntax: collection.length()
+//! Count Unicode scalar values in a single string.
+//! Syntax: string.length()
 
 use std::sync::Arc;
 
@@ -23,9 +23,9 @@ impl LengthFunctionEvaluator {
         Arc::new(Self {
             metadata: FunctionMetadata {
                 name: "length".to_string(),
-                description: "Returns the number of items in a collection".to_string(),
+                description: "Returns the number of Unicode scalar values in a string".to_string(),
                 signature: FunctionSignature {
-                    input_type: "Collection".to_string(),
+                    input_type: "String".to_string(),
                     parameters: vec![],
                     return_type: "Integer".to_string(),
                     polymorphic: false,
@@ -66,36 +66,25 @@ impl PureFunctionEvaluator for LengthFunctionEvaluator {
             ));
         }
 
-        // length() has different behavior based on input:
-        // - For collections: returns the number of items in the collection
-        // - For single string: returns the number of characters in the string
-
-        if input.len() == 1 {
-            match &input[0] {
-                FhirPathValue::String(s, _, _) => {
-                    // For a single string, return its character length
-                    let string_length = s.chars().count() as i64;
-                    return Ok(EvaluationResult {
-                        value: crate::core::Collection::single(FhirPathValue::integer(
-                            string_length,
-                        )),
-                    });
-                }
-                _ => {
-                    // For a single non-string value, return 1 (collection length)
-                    return Ok(EvaluationResult {
-                        value: crate::core::Collection::single(FhirPathValue::integer(1)),
-                    });
-                }
+        let value = match input.values() {
+            [] => Collection::empty(),
+            [FhirPathValue::String(s, ..)] => {
+                Collection::single(FhirPathValue::integer(s.chars().count() as i64))
             }
-        }
-
-        // For collections with multiple items, return the collection size
-        let collection_length = input.len() as i64;
-
-        Ok(EvaluationResult {
-            value: crate::core::Collection::single(FhirPathValue::integer(collection_length)),
-        })
+            [_] => {
+                return Err(FhirPathError::evaluation_error(
+                    crate::core::error_code::FP0055,
+                    "length requires a string",
+                ));
+            }
+            _ => {
+                return Err(FhirPathError::evaluation_error(
+                    crate::core::error_code::FP0054,
+                    "length requires a single string. Use count() to count items",
+                ));
+            }
+        };
+        Ok(EvaluationResult::new(value))
     }
 
     fn metadata(&self) -> &FunctionMetadata {

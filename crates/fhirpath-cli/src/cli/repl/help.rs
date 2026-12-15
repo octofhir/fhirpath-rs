@@ -237,12 +237,12 @@ impl HelpSystem {
             },
             FunctionHelp {
                 name: "length".to_string(),
-                description: "Returns the length of a string or collection".to_string(),
-                usage: "string.length() or collection.length()".to_string(),
+                description: "Counts Unicode scalar values in one string".to_string(),
+                usage: "string.length()".to_string(),
                 returns: "Integer".to_string(),
                 examples: vec![
                     "Patient.name.first().family.length()".to_string(),
-                    "Patient.telecom.length()".to_string(),
+                    "Patient.telecom.value.select($this.length())".to_string(),
                 ],
             },
             FunctionHelp {
