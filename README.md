@@ -13,7 +13,7 @@
 
 | | Version |
 | - | - |
-| **FHIRPath** | [3.0.0 (STU3, Release 3)](https://hl7.org/fhirpath/STU3/), normative and STU parts, plus the additions in the [3.1 continuous build](https://build.fhir.org/ig/HL7/FHIRPath/) (snapshot of 2026-10-25 in [`spec/`](spec/)); checked against the official fhir-test-cases R5 and R6 FHIRPath suites |
+| **FHIRPath** | [3.0.0 (STU3, Release 3)](https://hl7.org/fhirpath/STU3/), normative and STU parts, plus selected [3.1 ballot updates](spec/ballot-2026-11.md) to the [October snapshot](spec/); checked against the official fhir-test-cases R5 and R6 FHIRPath suites |
 | **FHIR models** | R4, R4B and R5 via [octofhir-fhirschema](https://crates.io/crates/octofhir-fhirschema) |
 | **FHIR extensions** | FHIR-specific functions (`resolve()`, `extension()`, `memberOf()`, `conformsTo()`, ...), `%terminologies`, `%factory` and `%server` per the FHIR API Incubator |
 | **Document extensions** | HL7 Java `section()`, `entry()`, `entryIn()`, `resources()`, `resourcesIn()`, `sameSubject()`, `hasCoding()`; [contract](docs/src/content/docs/document-functions.mdx) (not standard FHIRPath) |
@@ -185,6 +185,15 @@ The pass rate across all cases is 94.4% for each version when the 51 separately
 run stress tests are included in the denominator. Each standard run has 24
 mismatches and 33 errors. See the [test methodology](test-cases/official/) for
 input verification and terminology fixtures.
+
+The [November ballot notes](spec/ballot-2026-11.md) cover ordered lists,
+quantity arithmetic, and the compatibility decision for `~`.
+
+```fhirpath
+list(name.given, name.family) // Given names followed by family names
+list(2, {}, 1, 2)             // 2, 1, 2
+8 'm' / 4 'cm'                // 200 '1'
+```
 
 FHIRPath 3.x features include instance selectors (`Coding { system: 'x', code: 'y' }`,
 `{ : }`), `sort()` with `asc`/`desc`, `pathname()`, the Long type with `toLong()`,

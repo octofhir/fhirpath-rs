@@ -5,6 +5,13 @@ title: Conformance differences
 The engine targets FHIRPath 3.x. Official R5/R6 snapshots are run unchanged, including
 the document extensions. `just test-coverage` remains a separate curated gate.
 
+## November 2026 ballot
+
+The [3.1 ballot changes](https://github.com/octofhir/fhirpath-rs/blob/main/spec/ballot-2026-11.md)
+include ordered construction with `list()` and conversion of compatible UCUM
+units before multiplication and division. The engine keeps unordered `~` for
+compatibility with R5/R6 tests `testEquivalent21` and `testEquivalent24`.
+
 ## Snapshot differences
 
 The [13 December 2026 snapshot](https://github.com/FHIR/fhir-test-cases/commit/7872e11b347d9662703c3c2944ea2d53d9b387e4)

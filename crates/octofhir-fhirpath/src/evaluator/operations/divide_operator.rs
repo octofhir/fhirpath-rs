@@ -132,9 +132,10 @@ impl DivideOperatorEvaluator {
                 }
                 let left_unit = lc.as_deref().or(lu.as_deref()).unwrap_or("1");
                 let right_unit = rc.as_deref().or(ru.as_deref()).unwrap_or("1");
-                let unit =
-                    crate::evaluator::quantity_utils::combine_units(left_unit, right_unit, true);
-                Ok(lv.checked_div(*rv).map(|value| {
+                Ok(crate::evaluator::quantity_utils::quantity_product(
+                    *lv, left_unit, *rv, right_unit, true,
+                )
+                .map(|(value, unit)| {
                     FhirPathValue::quantity_with_components(
                         value,
                         Some(unit.clone()),

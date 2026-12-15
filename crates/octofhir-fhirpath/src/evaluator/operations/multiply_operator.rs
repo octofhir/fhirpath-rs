@@ -109,16 +109,16 @@ impl MultiplyOperatorEvaluator {
                 }
                 let left_unit = lc.as_deref().or(lu.as_deref());
                 let right_unit = rc.as_deref().or(ru.as_deref());
-                // Two quantities without a unit stay without one.
-                let unit = (left_unit.is_some() || right_unit.is_some()).then(|| {
-                    crate::evaluator::quantity_utils::combine_units(
-                        left_unit.unwrap_or("1"),
-                        right_unit.unwrap_or("1"),
-                        false,
-                    )
-                });
+                let (value, symbol) = crate::evaluator::quantity_utils::quantity_product(
+                    *lv,
+                    left_unit.unwrap_or("1"),
+                    *rv,
+                    right_unit.unwrap_or("1"),
+                    false,
+                )?;
+                let unit = (left_unit.is_some() || right_unit.is_some()).then_some(symbol);
                 Some(FhirPathValue::quantity_with_components(
-                    lv.checked_mul(*rv)?,
+                    value,
                     unit.clone(),
                     unit,
                     ls.clone().or_else(|| rs.clone()),

@@ -222,6 +222,54 @@ fn render_unit_terms(terms: &[(String, i32)]) -> String {
     }
 }
 
+/// FHIR-58137: align commensurable *whole* units before composing atoms.
+/// A scale tie retains the left unit. Distinct dimensions keep both units.
+pub(crate) fn quantity_product(
+    mut left: Decimal,
+    left_unit: &str,
+    mut right: Decimal,
+    right_unit: &str,
+    divide: bool,
+) -> Option<(Decimal, String)> {
+    let mut common = None;
+    if left_unit != right_unit
+        && let (Ok(a), Ok(b)) = (evaluate_unit(left_unit), evaluate_unit(right_unit))
+        && linear_commensurable(&a, &b)
+    {
+        // Use UCUM decimal factors directly to avoid a floating-point roundtrip.
+        let scale = |value: Decimal, coarse: &EvalResult, fine: &EvalResult| {
+            let (digits, exp) = coarse
+                .factor
+                .checked_div(fine.factor)?
+                .to_integer_and_exponent();
+            let digits = digits.checked_mul(10_i128.checked_pow(exp.max(0) as u32)?)?;
+            let factor =
+                Decimal::try_from_i128_with_scale(digits, exp.min(0).unsigned_abs()).ok()?;
+            value.checked_mul(factor)
+        };
+        if a.factor > b.factor {
+            left = scale(left, &a, &b)?;
+            common = Some(right_unit);
+        } else {
+            if b.factor > a.factor {
+                right = scale(right, &b, &a)?;
+            }
+            common = Some(left_unit);
+        }
+    }
+    let value = if divide {
+        left.checked_div(right)?
+    } else {
+        left.checked_mul(right)?
+    };
+    let unit = combine_units(
+        common.unwrap_or(left_unit),
+        common.unwrap_or(right_unit),
+        divide,
+    );
+    Some((value, unit))
+}
+
 /// The unit of `left * right` (or `left / right`), with equal atoms combined:
 /// `cm * cm` is `cm2`, `m / m` is `1`, `m/s * s` is `m`, `1 / s` is `/s`.
 pub fn combine_units(left: &str, right: &str, divide: bool) -> String {
