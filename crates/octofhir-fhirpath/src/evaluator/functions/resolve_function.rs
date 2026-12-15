@@ -63,10 +63,70 @@ impl ResolveFunctionEvaluator {
         }
     }
 
+    /// Flattened references can share the same text but originate at different
+    /// REST bases. Build this ownership index only for relative Reference objects.
+    fn reference_base(
+        bundle: &FhirNode,
+        source: &FhirNode,
+        context: &EvaluationContext,
+    ) -> Option<Arc<str>> {
+        let marker = format!("bundle-bases:{}", bundle.identity()?);
+        let key = format!("{marker}:{}", source.identity()?);
+        let cache = context.resolved_nodes().pin();
+        if cache.get(&marker).is_none() {
+            let mut stack = Vec::new();
+            for entry in bundle["entry"].as_array()? {
+                let resource = &entry["resource"];
+                let Some((base, kind, id)) = entry["fullUrl"].as_str().and_then(|url| {
+                    let (prefix, id) = url.rsplit_once('/')?;
+                    let (base, kind) = prefix.rsplit_once('/')?;
+                    Some((base, kind, id))
+                }) else {
+                    continue;
+                };
+                if !(base.starts_with("https://") || base.starts_with("http://"))
+                    || resource["resourceType"].as_str() != Some(kind)
+                    || id.is_empty()
+                    || resource["id"].as_str().is_some_and(|v| v != id)
+                    || kind == "Bundle"
+                {
+                    continue;
+                }
+                let base = FhirNode::Str(Arc::from(base));
+                stack.push(resource);
+                while let Some(node) = stack.pop() {
+                    if let Some(items) = node.as_array() {
+                        stack.extend(items);
+                    } else if node.is_object() {
+                        if let Some(value) = node["reference"].as_str()
+                            && !value.starts_with('#')
+                            && !value.contains(':')
+                            && value.contains('/')
+                            && let Some(identity) = node.identity()
+                        {
+                            cache.insert(format!("{marker}:{identity}"), base.clone());
+                        }
+                        stack.extend(node.entries().map(|(_, child)| child));
+                    }
+                }
+            }
+            cache.insert(marker, bundle.clone());
+        }
+        match cache.get(&key)? {
+            FhirNode::Str(base) => Some(base.clone()),
+            _ => None,
+        }
+    }
+
     /// Index both full URLs and relative aliases in the owning Bundle. A
     /// repeated key is ambiguous, including a repeated key with a version.
     /// Keep that state distinct from an absent key to prevent server fallback.
-    fn bundle_entry(&self, reference: &str, context: &EvaluationContext) -> Option<FhirNode> {
+    fn bundle_entry(
+        &self,
+        reference: &str,
+        source: &FhirPathValue,
+        context: &EvaluationContext,
+    ) -> Option<FhirNode> {
         let root = context
             .get_variable("%rootResource")
             .or_else(|| context.root_resource_value())?;
@@ -112,6 +172,19 @@ impl ResolveFunctionEvaluator {
             }
             // Pin the owner for the lifetime of keys based on its identity.
             cache.insert(marker.clone(), bundle.clone());
+        }
+        if !reference.contains(':')
+            && let FhirPathValue::Resource(node, ..) = source
+            && let Some(base) = Self::reference_base(bundle, node, context)
+        {
+            // A scoped miss must not fall through to a different server's
+            // Type/id alias or the provider's unqualified read(Type, id).
+            return Some(
+                cache
+                    .get(&format!("{marker}:{base}/{reference}"))
+                    .cloned()
+                    .unwrap_or(FhirNode::Null),
+            );
         }
         cache.get(&format!("{marker}:{reference}")).cloned()
     }
@@ -214,7 +287,7 @@ impl ResolveFunctionEvaluator {
         }
 
         if !reference.starts_with('#') && (reference.contains(':') || reference.contains('/')) {
-            if let Some(target) = self.bundle_entry(reference, context) {
+            if let Some(target) = self.bundle_entry(reference, source, context) {
                 return Some(target);
             }
             if reference.contains(':') {
@@ -382,8 +455,7 @@ impl ProviderPureFunctionEvaluator for ResolveFunctionEvaluator {
 
                 // If tree-based resolution fails, try server provider as fallback
                 let resolved_json = match resolved_json {
-                    // The Bundle contains multiple matches. A server read
-                    // cannot decide which version the document intended.
+                    // Ambiguous and base-scoped misses must stay unresolved.
                     Some(FhirNode::Null) => continue,
                     Some(json) => Some(json),
                     None => {

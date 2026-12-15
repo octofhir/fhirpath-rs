@@ -144,3 +144,40 @@ async fn history_references_require_one_exact_version() {
         [true, true]
     );
 }
+
+#[tokio::test]
+async fn relative_references_use_their_own_entry_rest_base() {
+    let source = |base: &str, reference: &str| {
+        json!({
+            "fullUrl":format!("{base}/Observation/ox"),
+            "resource":{"resourceType":"Observation","id":"ox","subject":{"reference":reference}}
+        })
+    };
+    let patient = |base: &str, active: bool| {
+        json!({
+            "fullUrl":format!("{base}/Patient/1"),
+            "resource":{"resourceType":"Patient","id":"1","active":active,"meta":{"versionId":"2"}}
+        })
+    };
+    let a = "https://records.example/fhir/a";
+    let b = "https://records.example/fhir/b";
+    let doc = json!({"resourceType":"Bundle","type":"collection","entry":[
+        source(a,"Patient/1"), source(b,"Patient/1"), patient(b,false), patient(a,true)
+    ]});
+    let checks = [
+        "entry.resource.subject.resolve().count() = 2",
+        "entry.resource.subject.resolve().active[0].where($this = true).exists()",
+        "entry.resource.subject.resolve().active[1].where($this = false).exists()",
+        "'Patient/1'.resolve().empty()",
+    ];
+    assert_eq!(invariants(doc, &checks).await, vec![true; checks.len()]);
+    let doc = json!({"resourceType":"Bundle","type":"collection","entry":[
+        source(a,"Patient/1/_history/2"), source(b,"Patient/1/_history/2"), patient(b,false)
+    ]});
+    let checks = [
+        "entry.resource.subject.first().resolve().empty()",
+        "entry.resource.subject.last().resolve().where(active = false).exists()",
+        "entry.resource.subject.resolve().count() = 1",
+    ];
+    assert_eq!(invariants(doc, &checks).await, vec![true; checks.len()]);
+}

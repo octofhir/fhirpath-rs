@@ -60,8 +60,13 @@ cargo test --locked -p octofhir-fhirpath --test bundle_fragments --test resource
   [invalid document](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-document-versioned-references-bad.json),
   the requested third version is missing and the unversioned reference
   has two matches. Both return empty. This covers exact history references
-  and unique Type/id aliases within a Bundle. Resolving relative references
-  against different server bases in the same Bundle remains outside this check.
+  and unique Type/id aliases within a Bundle.
+- A separate synthetic Bundle uses the same patient ID under two REST bases.
+  For a Reference object in a top-level entry with a REST-style HTTP(S)
+  `fullUrl`, `subject.resolve()` uses the containing entry's base, including
+  for history references. A missing target stays empty even when a different
+  base has the same ID and version. Detached strings lack owner identity,
+  so `'Patient/1'.resolve()` still requires a unique alias.
 - [Bundle fragment resolution](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-resolve-deep-profile.json)
   checks that every Observation can resolve its Device. A `#local` reference
   must resolve inside its own entry, including when two entries use the same ID.
