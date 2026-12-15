@@ -1,12 +1,12 @@
 //! Test-runner terminology. Resolve the published, single-source ConceptMap
 //! locally so a bare primitive code can use its unambiguous source system.
-//! All other terminology operations use the configured HTTP provider.
+//! Unfiltered AdministrativeGender expansion uses its complete R5 CodeSystem.
 
 use async_trait::async_trait;
 use octofhir_fhir_model::terminology::{
     ConnectionStatus, EquivalenceLevel, ExpandedValueSet, ExpansionParameters, LookupResult,
     SubsumptionResult, TerminologyProvider, TranslationResult, TranslationTarget, ValidationResult,
-    ValueSetExpansion,
+    ValueSetConcept, ValueSetExpansion,
 };
 use octofhir_fhir_model::{HttpTerminologyProvider, Result};
 use serde::Deserialize;
@@ -69,11 +69,53 @@ impl ConceptMap {
     }
 }
 
+/// This published ValueSet includes exactly one entire, flat CodeSystem.
+/// Fail on fixture drift instead of silently ignoring a filter or exclusion.
+fn administrative_gender() -> (String, ValueSetExpansion) {
+    let vs: serde_json::Value = serde_json::from_str(include_str!(
+        "../fixtures/ValueSet-administrative-gender.json"
+    ))
+    .unwrap();
+    let cs: serde_json::Value = serde_json::from_str(include_str!(
+        "../fixtures/CodeSystem-administrative-gender.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        vs["compose"],
+        serde_json::json!({"include":[{"system":cs["url"]}]})
+    );
+    assert_eq!(cs["content"], "complete");
+    assert_eq!(cs["version"], vs["version"]);
+    let contains: Vec<_> = cs["concept"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|concept| {
+            assert!(concept.get("concept").is_none());
+            ValueSetConcept {
+                system: Some(cs["url"].as_str().unwrap().to_owned()),
+                code: concept["code"].as_str().unwrap().to_owned(),
+                display: concept["display"].as_str().map(str::to_owned),
+            }
+        })
+        .collect();
+    (
+        vs["url"].as_str().unwrap().to_owned(),
+        ValueSetExpansion {
+            total: Some(contains.len() as u32),
+            contains,
+            parameters: Vec::new(),
+            timestamp: None,
+        },
+    )
+}
+
 /// Fixture from https://hl7.org/fhir/R5/cm-address-use-v2.json, shared by both runners.
 #[derive(Debug)]
 pub struct TestTerminology {
     http: HttpTerminologyProvider,
     map: ConceptMap,
+    gender: (String, ValueSetExpansion),
 }
 
 impl TestTerminology {
@@ -81,6 +123,7 @@ impl TestTerminology {
     pub fn new(endpoint: String) -> Result<Self> {
         Ok(Self {
             http: HttpTerminologyProvider::new(endpoint)?,
+            gender: administrative_gender(),
             map: serde_json::from_str(include_str!("../fixtures/cm-address-use-v2.json"))
                 .expect("invalid HL7 ConceptMap fixture"),
         })
@@ -110,6 +153,9 @@ impl TerminologyProvider for TestTerminology {
         url: &str,
         parameters: Option<&ExpansionParameters>,
     ) -> Result<ValueSetExpansion> {
+        if url == self.gender.0 && parameters.is_none() {
+            return Ok(self.gender.1.clone());
+        }
         self.http.expand_valueset(url, parameters).await
     }
 
@@ -132,6 +178,16 @@ impl TerminologyProvider for TestTerminology {
         code: &str,
         display: Option<&str>,
     ) -> Result<ValidationResult> {
+        if url == self.gender.0 && display.is_none() {
+            let found = self.gender.1.contains.iter().find(|item| {
+                item.code == code && (system.is_none() || system == item.system.as_deref())
+            });
+            return Ok(ValidationResult {
+                result: found.is_some(),
+                display: found.and_then(|item| item.display.clone()),
+                message: None,
+            });
+        }
         self.http.validate_code_vs(url, system, code, display).await
     }
 
@@ -170,6 +226,40 @@ impl TerminologyProvider for TestTerminology {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn administrative_gender_uses_the_published_codes_offline() {
+        let provider = TestTerminology::new("https://example.invalid".into()).unwrap();
+        let url = "http://hl7.org/fhir/ValueSet/administrative-gender";
+        let expansion = provider.expand_valueset(url, None).await.unwrap();
+        assert_eq!(expansion.total, Some(4));
+        assert_eq!(
+            expansion
+                .contains
+                .iter()
+                .map(|c| c.code.as_str())
+                .collect::<Vec<_>>(),
+            ["male", "female", "other", "unknown"]
+        );
+        for (system, code, valid) in [
+            (None, "male", true),
+            (
+                Some("http://hl7.org/fhir/administrative-gender"),
+                "unknown",
+                true,
+            ),
+            (Some("urn:other"), "male", false),
+            (None, "Male", false),
+            (None, "missing", false),
+        ] {
+            let result = provider
+                .validate_code_vs(url, system, code, None)
+                .await
+                .unwrap();
+            assert_eq!(result.result, valid);
+            assert_eq!(result.display.is_some(), valid);
+        }
+    }
 
     #[tokio::test]
     async fn fixture_requires_the_right_source_system_and_resolves_primitive_codes() {

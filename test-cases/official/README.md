@@ -120,7 +120,13 @@ The two nonzero magnitudes in the HL7 fixture still exceed Decimal limits.
 The runners use the complete [published R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/cm-address-use-v2.json.html)
 from [the dev-tools fixtures](../../crates/fhirpath-dev-tools/fixtures/cm-address-use-v2.json)
 for that canonical URL in both versions. Its single source group lets primitive
-codes be translated locally. Other terminology operations use tx.fhir.org.
+codes be translated locally. Both runners also expand the unversioned
+AdministrativeGender canonical locally for unfiltered requests. The
+[ValueSet](../../crates/fhirpath-dev-tools/fixtures/ValueSet-administrative-gender.json)
+includes the entire [CodeSystem](../../crates/fhirpath-dev-tools/fixtures/CodeSystem-administrative-gender.json).
+Both files come from `hl7.fhir.r5.core#5.0.0`. The runners derive expansion
+and code membership from these definitions. Requests with expansion parameters,
+display validation, and unrelated operations still use the HTTP provider.
 The production evaluator delegates all translations to the host provider.
 
 HL7 wraps the 51 stress cases per version in `<hacker>`. Standard reports include

@@ -7,7 +7,7 @@ Implementation: fhirpath-rs (octofhir-fhirpath)
 
 This report covers the curated CI suite.
 
-Translation against the [HL7 R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/cm-address-use-v2.json.html) uses its published local fixture. Other terminology calls use the configured HTTP provider.
+Translation against the [HL7 R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/cm-address-use-v2.json.html) uses its published local fixture. Unfiltered AdministrativeGender expansion and code membership use the published R5 ValueSet and CodeSystem. Other terminology calls use the configured HTTP provider.
 
 ### Overall Statistics
 
