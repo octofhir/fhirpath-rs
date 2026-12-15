@@ -194,69 +194,82 @@ impl ResolveFunctionEvaluator {
         resource_json: &FhirNode,
         id: &str,
     ) -> Option<FhirNode> {
-        if let Some(contained_array) = resource_json.get("contained")
-            && let Some(contained_list) = contained_array.as_array()
-        {
-            for contained_resource in contained_list {
-                if let Some(item_id) = contained_resource.get("id")
-                    && let Some(id_str) = item_id.as_str()
-                    && id_str == id
-                {
-                    return Some(contained_resource.clone());
-                }
-            }
-        }
-        None
+        let mut matches = resource_json["contained"]
+            .as_array()?
+            .iter()
+            .filter(|resource| resource["id"].as_str() == Some(id));
+        let target = matches.next()?;
+        matches.next().is_none().then(|| target.clone())
     }
 
     /// A fragment belongs to the entry that owns the Reference. Flattening
     /// `entry.resource.device` can put identical "#id" references from distinct
     /// entries in the same collection, so the string alone cannot be a key.
-    fn bundle_fragment(
+    fn owned_fragment(
         &self,
-        bundle: &FhirNode,
+        root: &FhirNode,
         reference: &FhirNode,
         context: &EvaluationContext,
     ) -> Option<FhirNode> {
-        let marker = format!("bundle-fragments:{}", bundle.identity()?);
+        let marker = format!("owned-fragments:{}", root.identity()?);
         let key = format!("{marker}:{}", reference.identity()?);
         let cache = context.resolved_nodes().pin();
         if cache.get(&marker).is_none() {
-            let mut bundles = vec![bundle];
+            let mut resources = vec![root];
             let mut stack = Vec::new();
-            while let Some(current) = bundles.pop() {
-                for entry in current["entry"].as_array().unwrap_or_default() {
-                    let resource = &entry["resource"];
-                    if resource["resourceType"].as_str() == Some("Bundle") {
-                        bundles.push(resource);
+            while let Some(resource) = resources.pop() {
+                if resource["resourceType"].as_str() == Some("Bundle") {
+                    resources.extend(
+                        resource["entry"]
+                            .as_array()
+                            .unwrap_or_default()
+                            .iter()
+                            .filter_map(|entry| entry.get("resource")),
+                    );
+                    continue;
+                }
+                let Some(contained) = resource["contained"].as_array() else {
+                    continue;
+                };
+                let mut targets = std::collections::HashMap::new();
+                for item in contained {
+                    if let Some(id) = item["id"].as_str() {
+                        // Preserve ambiguity even when a third resource repeats the ID.
+                        targets
+                            .entry(id)
+                            .and_modify(|target| *target = None)
+                            .or_insert(Some(item));
+                    }
+                }
+                // A bare '#' points back to the container only from inside
+                // its contained subtree. A named fragment can occur in either.
+                stack.extend(
+                    resource
+                        .entries()
+                        .map(|(field, node)| (node, field == "contained")),
+                );
+                while let Some((node, inside)) = stack.pop() {
+                    if let Some(items) = node.as_array() {
+                        stack.extend(items.iter().map(|child| (child, inside)));
                         continue;
                     }
-                    let Some(contained) = resource["contained"].as_array() else {
-                        continue;
-                    };
-                    let targets: std::collections::HashMap<_, _> = contained
-                        .iter()
-                        .filter_map(|item| Some((item["id"].as_str()?, item)))
-                        .collect();
-                    stack.push(resource);
-                    while let Some(node) = stack.pop() {
-                        if let Some(items) = node.as_array() {
-                            stack.extend(items);
-                            continue;
-                        }
-                        if let Some(id) =
-                            node["reference"].as_str().and_then(|r| r.strip_prefix('#'))
-                            && let Some(&target) = targets.get(id)
-                            && let Some(identity) = node.identity()
-                        {
+                    if let Some(id) = node["reference"].as_str().and_then(|r| r.strip_prefix('#'))
+                        && let Some(identity) = node.identity()
+                    {
+                        let target = if id.is_empty() {
+                            inside.then_some(resource)
+                        } else {
+                            targets.get(id).copied().flatten()
+                        };
+                        if let Some(target) = target {
                             cache.insert(format!("{marker}:{identity}"), target.clone());
                         }
-                        stack.extend(node.entries().map(|(_, child)| child));
                     }
+                    stack.extend(node.entries().map(|(_, child)| (child, inside)));
                 }
             }
             // Keep the tree alive as long as we use allocation identities.
-            cache.insert(marker, bundle.clone());
+            cache.insert(marker, root.clone());
         }
         cache.get(&key).cloned()
     }
@@ -268,12 +281,21 @@ impl ResolveFunctionEvaluator {
         source: &FhirPathValue,
         context: &EvaluationContext,
     ) -> Option<FhirNode> {
+        if reference == "#" {
+            let FhirPathValue::Resource(node, ..) = source else {
+                return None;
+            };
+            let root = context
+                .get_variable("%rootResource")
+                .or_else(|| context.root_resource_value())?;
+            return self.owned_fragment(root.unwrap_json()?, node, context);
+        }
         if let Some(id) = reference.strip_prefix('#')
             && let Some(FhirPathValue::Resource(root, ..)) = context.get_variable("%rootResource")
             && root["resourceType"].as_str() == Some("Bundle")
         {
             if let FhirPathValue::Resource(node, ..) = source
-                && let Some(target) = self.bundle_fragment(&root, node, context)
+                && let Some(target) = self.owned_fragment(&root, node, context)
             {
                 return Some(target);
             }

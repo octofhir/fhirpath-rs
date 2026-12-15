@@ -181,3 +181,72 @@ async fn relative_references_use_their_own_entry_rest_base() {
     ];
     assert_eq!(invariants(doc, &checks).await, vec![true; checks.len()]);
 }
+
+fn organization(id: &str) -> Value {
+    json!({"resourceType":"Organization","id":id,"partOf":{"reference":"#"},
+    "contained":[
+        {"resourceType":"OrganizationAffiliation","id":"affiliate","organization":{"reference":"#"},
+         "participatingOrganization":{"reference":"#agent"}},
+        {"resourceType":"Organization","id":"agent"},
+        {"resourceType":"HealthcareService","id":"service","providedBy":{"reference":"#"}}
+    ]})
+}
+
+#[tokio::test]
+async fn contained_back_references_resolve_only_to_their_owner() {
+    let bundle = json!({"resourceType":"Bundle","type":"collection","entry":[
+        {"resource":organization("one")},{"resource":organization("two")}
+    ]});
+    let expressions = [
+        "entry.resource.contained.organization.resolve().count() = 2",
+        "entry.resource.contained.organization.resolve().first().where(id = 'one').exists()",
+        "entry.resource.contained.providedBy.resolve().last().where(id = 'two').exists()",
+        "entry.resource.contained.participatingOrganization.resolve().count() = 2",
+        "entry.resource.partOf.resolve().empty()",
+        "'#'.resolve().empty()",
+    ];
+    assert_eq!(
+        invariants(bundle, &expressions).await,
+        vec![true; expressions.len()]
+    );
+}
+
+#[tokio::test]
+async fn standalone_contained_back_references_do_not_leak_to_unrelated_references() {
+    let expressions = [
+        "contained.organization.resolve().where(id = 'one').exists()",
+        "contained.providedBy.resolve().where(id = 'one').exists()",
+        "contained.participatingOrganization.resolve().where(id = 'agent').exists()",
+        "partOf.resolve().empty()",
+        "'#'.resolve().empty()",
+    ];
+    assert_eq!(
+        invariants(organization("one"), &expressions).await,
+        vec![true; expressions.len()]
+    );
+}
+
+#[tokio::test]
+async fn duplicate_contained_ids_do_not_choose_a_target_by_position() {
+    let mut ambiguous = organization("ambiguous");
+    ambiguous["contained"].as_array_mut().unwrap().push(json!({
+        "resourceType":"Organization","id":"agent"
+    }));
+    let checks = [
+        "contained.participatingOrganization.resolve().empty()",
+        "contained.organization.resolve().where(id = 'ambiguous').exists()",
+    ];
+    let standalone = invariants(ambiguous.clone(), &checks).await;
+    let bundle = json!({"resourceType":"Bundle","type":"collection","entry":[
+        {"resource":ambiguous}, {"resource":organization("unique")}
+    ]});
+    let entries = invariants(
+        bundle,
+        &[
+            "entry.first().resource.contained.participatingOrganization.resolve().empty()",
+            "entry.last().resource.contained.participatingOrganization.resolve().exists()",
+        ],
+    )
+    .await;
+    assert_eq!((standalone, entries), (vec![true, true], vec![true, true]));
+}

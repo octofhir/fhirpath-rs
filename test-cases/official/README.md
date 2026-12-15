@@ -70,6 +70,12 @@ cargo test --locked -p octofhir-fhirpath --test bundle_fragments --test resource
 - [Bundle fragment resolution](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-resolve-deep-profile.json)
   checks that every Observation can resolve its Device. A `#local` reference
   must resolve inside its own entry, including when two entries use the same ID.
+- In [bundle-with-contained.json](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-with-contained.json),
+  the contained affiliation's `organization` and service's `providedBy` both
+  refer to `#`. Resolving either Reference object returns the owning
+  Organization. The affiliation's `#usagent` points to a sibling. A detached
+  `'#'` string has no owner, and duplicate IDs within one container leave
+  the named reference unresolved.
 - [Bundle entry](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-invariant-profile.json)
   and [contained resource](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/contained-invariant-profile.json)
   constraints distinguish `%context`, `%resource` and `%rootResource`. On
