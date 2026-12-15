@@ -54,6 +54,14 @@ cargo test --locked -p octofhir-fhirpath --test bundle_fragments --test resource
   and `entry.first().resource.focus.resolve().ofType(List).exists()`.
   The tests cover exact URN and HTTPS matches, resources without a logical
   ID and ambiguous full URLs. Only unique absolute addresses resolve locally.
+- In the [versioned document](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-document-versioned-references-good.json),
+  `entry.first().resource.section.entry.resolve().meta.versionId` yields
+  `1` and `2`. A local probe checks each target separately. On the
+  [invalid document](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-document-versioned-references-bad.json),
+  the requested third version is missing and the unversioned reference
+  has two matches. Both return empty. This covers exact history references
+  and unique Type/id aliases within a Bundle. Resolving relative references
+  against different server bases in the same Bundle remains outside this check.
 - [Bundle fragment resolution](https://github.com/FHIR/fhir-test-cases/blob/7872e11b347d9662703c3c2944ea2d53d9b387e4/validator/bundle-resolve-deep-profile.json)
   checks that every Observation can resolve its Device. A `#local` reference
   must resolve inside its own entry, including when two entries use the same ID.

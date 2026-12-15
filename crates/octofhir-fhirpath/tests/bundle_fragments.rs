@@ -103,3 +103,44 @@ async fn an_ambiguous_full_url_does_not_pick_the_last_version() {
         [true]
     );
 }
+
+#[tokio::test]
+async fn history_references_require_one_exact_version() {
+    let entry = |version: &str| {
+        json!({
+            "fullUrl":"https://records.example/Observation/ox",
+            "resource":{"resourceType":"Observation","id":"ox","meta":{"versionId":version}}
+        })
+    };
+    let document = json!({"resourceType":"Bundle","type":"document","entry":[
+        {"resource":{"resourceType":"Composition","section":[{"entry":[
+            {"reference":"Observation/ox/_history/1"},
+            {"reference":"https://records.example/Observation/ox/_history/2"}
+        ]}]}},
+        entry("2"),entry("1")
+    ]});
+    let expressions = [
+        "entry.first().resource.section.entry[0].resolve().meta.versionId.where($this = '1').exists()",
+        "entry.first().resource.section.entry[1].resolve().meta.versionId.where($this = '2').exists()",
+        "'Observation/ox'.resolve().empty()",
+        "'Observation/ox/_history/3'.resolve().empty()",
+        "'https://records.example/Observation/ox/_history/1'.resolve().exists()",
+        "'https://other.example/Observation/ox/_history/1'.resolve().empty()",
+    ];
+    assert_eq!(
+        invariants(document, &expressions).await,
+        vec![true; expressions.len()]
+    );
+    let duplicate = json!({"resourceType":"Bundle","entry":[entry("1"),entry("1")]});
+    assert_eq!(
+        invariants(
+            duplicate,
+            &[
+                "'Observation/ox/_history/1'.resolve().empty()",
+                "'https://records.example/Observation/ox/_history/1'.resolve().empty()"
+            ]
+        )
+        .await,
+        [true, true]
+    );
+}

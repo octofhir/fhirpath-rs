@@ -63,39 +63,10 @@ impl ResolveFunctionEvaluator {
         }
     }
 
-    fn ensure_bundle_index(&self, resource_json: &FhirNode, context: &EvaluationContext) {
-        const BUNDLE_INDEX_MARKER: &str = "bundle-index-ready";
-        let cache = context.resolved_nodes();
-        let cache_guard = cache.pin();
-        if cache_guard.get(BUNDLE_INDEX_MARKER).is_some() {
-            return;
-        }
-
-        if let Some(rt) = resource_json.get("resourceType")
-            && let Some(rt_str) = rt.as_str()
-            && rt_str == "Bundle"
-            && let Some(entries_array) = resource_json.get("entry")
-            && let Some(entries) = entries_array.as_array()
-        {
-            for entry in entries {
-                if let Some(entry_resource) = entry.get("resource")
-                    && let Some(resource_type) = entry_resource
-                        .get("resourceType")
-                        .and_then(|rt| rt.as_str())
-                    && let Some(id) = entry_resource.get("id").and_then(|id_val| id_val.as_str())
-                {
-                    let key = format!("bundle:{resource_type}/{id}");
-                    cache_guard.insert(key, entry_resource.clone());
-                }
-            }
-        }
-
-        cache_guard.insert(BUNDLE_INDEX_MARKER.to_string(), FhirNode::Null);
-    }
-
-    /// Absolute References match an entry's fullUrl verbatim, even without
-    /// a logical id. Index only on demand, separately from Type/id aliases.
-    fn resolve_full_url(&self, reference: &str, context: &EvaluationContext) -> Option<FhirNode> {
+    /// Index both full URLs and relative aliases in the owning Bundle. A
+    /// repeated key is ambiguous, including a repeated key with a version.
+    /// Keep that state distinct from an absent key to prevent server fallback.
+    fn bundle_entry(&self, reference: &str, context: &EvaluationContext) -> Option<FhirNode> {
         let root = context
             .get_variable("%rootResource")
             .or_else(|| context.root_resource_value())?;
@@ -103,27 +74,41 @@ impl ResolveFunctionEvaluator {
         if bundle["resourceType"].as_str() != Some("Bundle") {
             return None;
         }
-        let marker = format!("bundle-full-url:{}", bundle.identity()?);
+        let marker = format!("bundle-entry:{}", bundle.identity()?);
         let cache = context.resolved_nodes().pin();
         if cache.get(&marker).is_none() {
             let mut entries = std::collections::HashMap::new();
             for entry in bundle["entry"].as_array()? {
-                if let Some(url) = entry["fullUrl"].as_str()
-                    && let Some(resource) = entry.get("resource")
-                    && resource["resourceType"].as_str().is_some()
-                {
-                    // A history Bundle can carry several versions at a single
-                    // address. Without a unique target, leave it unresolved.
+                let Some(resource) = entry.get("resource") else {
+                    continue;
+                };
+                let Some(kind) = resource["resourceType"].as_str() else {
+                    continue;
+                };
+                let mut add = |key: String| {
                     entries
-                        .entry(url)
-                        .and_modify(|v| *v = None)
-                        .or_insert(Some(resource));
+                        .entry(key)
+                        .and_modify(|v| *v = FhirNode::Null)
+                        .or_insert_with(|| resource.clone());
+                };
+                let mut index = |url: &str| {
+                    add(format!("{marker}:{url}"));
+                    if let Some(version) = resource["meta"]["versionId"]
+                        .as_str()
+                        .filter(|v| !v.is_empty())
+                    {
+                        add(format!("{marker}:{url}/_history/{version}"));
+                    }
+                };
+                if let Some(url) = entry["fullUrl"].as_str().filter(|s| s.contains(':')) {
+                    index(url);
+                }
+                if let Some(id) = resource["id"].as_str() {
+                    index(&format!("{kind}/{id}"));
                 }
             }
-            for (url, target) in entries {
-                if let Some(resource) = target {
-                    cache.insert(format!("{marker}:{url}"), resource.clone());
-                }
+            for (key, target) in entries {
+                cache.insert(key, target);
             }
             // Pin the owner for the lifetime of keys based on its identity.
             cache.insert(marker.clone(), bundle.clone());
@@ -228,8 +213,13 @@ impl ResolveFunctionEvaluator {
             );
         }
 
-        if !reference.starts_with('#') && reference.contains(':') {
-            return self.resolve_full_url(reference, context);
+        if !reference.starts_with('#') && (reference.contains(':') || reference.contains('/')) {
+            if let Some(target) = self.bundle_entry(reference, context) {
+                return Some(target);
+            }
+            if reference.contains(':') {
+                return None;
+            }
         }
 
         // Build cache key based on reference form
@@ -277,8 +267,7 @@ impl ResolveFunctionEvaluator {
                     && let Some(rt_str) = rt.as_str()
                 {
                     if rt_str == "Bundle" {
-                        self.ensure_bundle_index(resource_json, context);
-                        return context.resolved_nodes().pin().get(&cache_key).cloned();
+                        return None;
                     }
 
                     if let Some((resource_type, id)) = reference.split_once('/') {
@@ -340,6 +329,10 @@ impl ResolveFunctionEvaluator {
 
         // Parse reference into type and id
         let (resource_type, id) = reference.split_once('/')?;
+        if id.contains('/') {
+            // read(Type, id) has no version argument.
+            return None;
+        }
 
         // Attempt server read
         match server_provider.read(resource_type, id).await {
@@ -389,6 +382,9 @@ impl ProviderPureFunctionEvaluator for ResolveFunctionEvaluator {
 
                 // If tree-based resolution fails, try server provider as fallback
                 let resolved_json = match resolved_json {
+                    // The Bundle contains multiple matches. A server read
+                    // cannot decide which version the document intended.
+                    Some(FhirNode::Null) => continue,
                     Some(json) => Some(json),
                     None => {
                         self.resolve_reference_on_server(&reference_string, context)
