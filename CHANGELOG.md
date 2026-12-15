@@ -1,3 +1,20 @@
+# [0.6.0](https://github.com/octofhir/fhirpath-rs/compare/v0.5.12...v0.6.0) (2026-12-15)
+
+
+### Bug Fixes
+
+* compute exact numeric boundaries without overflow or precision truncation ([815fee9](https://github.com/octofhir/fhirpath-rs/commit/815fee9619b833405487cf1be3400f1fbadf2920))
+* enforce parser depth for nested expressions and operator chains ([57e7de6](https://github.com/octofhir/fhirpath-rs/commit/57e7de6eccaca7da4f336b62e51f23d9731df98a))
+* parse FHIRPath quantity strings with optional unit spacing ([f2953fb](https://github.com/octofhir/fhirpath-rs/commit/f2953fbcbc322174745f7b8d690eb81181c315ae))
+* retain boundary operand types in arithmetic analysis ([8d2c913](https://github.com/octofhir/fhirpath-rs/commit/8d2c913482210ada16fc622eba4d136d841b62c3))
+
+
+### Features
+
+* bound intermediate FHIRPath strings per evaluation context ([a95d307](https://github.com/octofhir/fhirpath-rs/commit/a95d3079c242b01599538339c29c8ba86c4a023c))
+
+
+
 ## [0.5.12](https://github.com/octofhir/fhirpath-rs/compare/v0.5.11...v0.5.12) (2026-12-10)
 
 
