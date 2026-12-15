@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::core::{Collection, FhirPathError, FhirPathValue, Result};
+use crate::core::{Collection, Result};
 use crate::evaluator::EvaluationResult;
 use crate::evaluator::function_registry::{
     ArgumentEvaluationStrategy, EmptyPropagation, FunctionCategory, FunctionMetadata,
@@ -62,48 +62,8 @@ impl PureFunctionEvaluator for ContainsFunctionEvaluator {
     }
 
     fn evaluate_sync(&self, input: Collection, args: Vec<Collection>) -> Result<EvaluationResult> {
-        if args.len() != 1 {
-            return Err(FhirPathError::evaluation_error(
-                crate::core::error_code::FP0053,
-                format!("contains function expects 1 argument, got {}", args.len()),
-            ));
-        }
-
-        // An empty input or an empty argument gives an empty result (the HL7 engines agree);
-        // only an argument that is not a string is an error.
-        if input.is_empty() || args[0].is_empty() {
-            return Ok(EvaluationResult {
-                value: Collection::empty(),
-            });
-        }
-
-        // Get the substring argument
-        let substring = args[0].first().and_then(|v| v.as_string()).ok_or_else(|| {
-            FhirPathError::evaluation_error(
-                crate::core::error_code::FP0055,
-                "contains function requires a string argument".to_string(),
-            )
-        })?;
-
-        let mut results = Vec::new();
-
-        for value in input {
-            if let FhirPathValue::String(s, _, _) = &value {
-                let contains_result = s.contains(substring);
-                results.push(FhirPathValue::boolean(contains_result));
-            } else {
-                return Err(FhirPathError::evaluation_error(
-                    crate::core::error_code::FP0055,
-                    format!(
-                        "contains function can only be applied to strings, got {}",
-                        value.type_name()
-                    ),
-                ));
-            }
-        }
-
-        Ok(EvaluationResult {
-            value: crate::core::Collection::from(results),
+        super::string_predicate::evaluate("contains", &input, &args, |text, pattern| {
+            text.contains(pattern)
         })
     }
 

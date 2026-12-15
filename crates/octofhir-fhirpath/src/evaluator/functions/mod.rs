@@ -54,6 +54,7 @@ pub mod replace_function;
 pub mod replace_matches_function;
 pub mod split_function;
 pub mod starts_with_function;
+mod string_predicate;
 pub mod to_chars_function;
 pub mod trim_function;
 pub mod unescape_function;
