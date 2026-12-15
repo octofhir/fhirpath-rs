@@ -72,6 +72,14 @@ impl PureFunctionEvaluator for SubstringFunctionEvaluator {
     }
 
     fn evaluate_sync(&self, input: Collection, args: Vec<Collection>) -> Result<EvaluationResult> {
+        self.evaluate_sync_borrowed(input, &args)
+    }
+
+    fn evaluate_sync_borrowed(
+        &self,
+        input: Collection,
+        args: &[Collection],
+    ) -> Result<EvaluationResult> {
         if args.is_empty() || args.len() > 2 {
             return Err(FhirPathError::evaluation_error(
                 crate::core::error_code::FP0053,

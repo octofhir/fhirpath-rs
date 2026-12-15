@@ -13,6 +13,9 @@ fn main() {
 
 #[divan::bench(args = [
     "1 + 2",
+    "id.substring(1, 3)",
+    "id.indexOf('123')",
+    "id.startsWith('Pat')",
     "{}.exists()",
     "'Patient-123'.matches('^[A-Za-z]+-[0-9]+$')",
     "'Patient-123'.matchesFull('[A-Za-z]+-[0-9]+')",
@@ -33,7 +36,7 @@ fn warm_evaluation(bencher: Bencher, expression: &str) {
         ))
         .unwrap();
     let resource = serde_json::json!({
-        "resourceType": "Patient",
+        "resourceType": "Patient", "id": "Patient-123",
         "item": (0..100).map(|i| serde_json::json!({
             "id": format!("item-{i}"), "active": i % 2 == 0,
         })).collect::<Vec<_>>()

@@ -62,7 +62,15 @@ impl PureFunctionEvaluator for EndsWithFunctionEvaluator {
     }
 
     fn evaluate_sync(&self, input: Collection, args: Vec<Collection>) -> Result<EvaluationResult> {
-        super::string_search::predicate("endsWith", &input, &args, |text, pattern| {
+        self.evaluate_sync_borrowed(input, &args)
+    }
+
+    fn evaluate_sync_borrowed(
+        &self,
+        input: Collection,
+        args: &[Collection],
+    ) -> Result<EvaluationResult> {
+        super::string_search::predicate("endsWith", &input, args, |text, pattern| {
             text.ends_with(pattern)
         })
     }

@@ -61,7 +61,15 @@ impl PureFunctionEvaluator for IndexOfFunctionEvaluator {
     }
 
     fn evaluate_sync(&self, input: Collection, args: Vec<Collection>) -> Result<EvaluationResult> {
-        super::string_search::position("indexOf", &input, &args, |text, pattern| text.find(pattern))
+        self.evaluate_sync_borrowed(input, &args)
+    }
+
+    fn evaluate_sync_borrowed(
+        &self,
+        input: Collection,
+        args: &[Collection],
+    ) -> Result<EvaluationResult> {
+        super::string_search::position("indexOf", &input, args, |text, pattern| text.find(pattern))
     }
 
     fn metadata(&self) -> &FunctionMetadata {
