@@ -188,3 +188,61 @@ fn repeated_field_names_share_storage_in_a_prepared_array() {
     assert!(Arc::ptr_eq(key(1), key(2)));
     assert_eq!(rows[2].get("code").unwrap().as_str(), Some("c"));
 }
+
+#[test]
+fn scientific_notation_limits_apply_after_shifting_the_decimal_point() {
+    for (token, expected) in [
+        ("0.00000000000000000000000000000120e30", "1.20"),
+        ("-0.0000000000000000000000000000000000000007E+39", "-0.7"),
+        ("0.01e30", "10000000000000000000000000000"),
+        (
+            "0.79228162514264337593543950335e29",
+            "79228162514264337593543950335",
+        ),
+        ("0e999999999", "0"),
+    ] {
+        let node = FhirNode::parse_json(token).unwrap_or_else(|e| panic!("{token}: {e}"));
+        assert_eq!(serde_json::to_string(&node).unwrap(), token);
+        let FhirNode::Decimal(amount, _) = node else {
+            panic!("{token}")
+        };
+        assert_eq!(amount.to_string(), expected, "{token}");
+    }
+    for token in [
+        "0.79228162514264337593543950336e29",
+        "0.1e30",
+        "1.0e-28",
+        "1e2147483647",
+        "1e-2147483648",
+    ] {
+        assert!(FhirNode::parse_json(token).is_err(), "{token}");
+    }
+}
+
+#[tokio::test]
+async fn shifted_source_precision_survives_navigation_and_boundaries() {
+    let model = Arc::new(EmptyModelProvider);
+    let input = Collection::from_json_str(
+        r#"{"resourceType":"Observation","valueDecimal":0.00000000000000000000000000000120e30,"component":[{"valueDecimal":0.0000000000000000000000000000095e33},{"valueDecimal":0e999999999}]}"#,
+        Some(model.clone()),
+    ).await.unwrap();
+    let context = EvaluationContext::new(input, model.clone(), None, None, None);
+    let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model)
+        .await
+        .unwrap();
+    for expression in [
+        "value.precision() = 2",
+        "value.lowBoundary() = 1.195",
+        "component.first().value.precision() = -2",
+        "component.first().value.highBoundary() = 9550",
+        "component.last().value.precision() = -999999999",
+        "component.last().value.highBoundary().empty()",
+    ] {
+        let result = engine.evaluate(expression, &context).await.unwrap();
+        assert_eq!(
+            result.value.first().and_then(|v| v.as_boolean()),
+            Some(true),
+            "{expression}"
+        );
+    }
+}

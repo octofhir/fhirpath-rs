@@ -101,6 +101,12 @@ load error. In this snapshot all 33 large-exponent cases reference the same
 resource containing `1e999999999` and `1e-999999999`. These cases fail at
 input loading, before the expressions run.
 
+The parser applies Decimal limits to the shifted value and scale. For example,
+`0.00000000000000000000000000000120e30` fits as `1.20` with precision 2.
+The original token survives JSON serialization. The `lossless_json` tests
+cover this case, negative precision and overflow without expanding exponents.
+The two nonzero magnitudes in the HL7 fixture still exceed Decimal limits.
+
 The runners use the complete [published R5 AddressUse ConceptMap](https://hl7.org/fhir/R5/cm-address-use-v2.json.html)
 from [the dev-tools fixtures](../../crates/fhirpath-dev-tools/fixtures/cm-address-use-v2.json)
 for that canonical URL in both versions. Its single source group lets primitive

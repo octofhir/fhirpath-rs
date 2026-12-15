@@ -28,15 +28,7 @@ pub enum NumericBoundaryError {
 
 /// Decimal places implied by a source token, including a scientific exponent.
 pub fn source_decimal_scale(source: &str) -> Option<i32> {
-    let mut parts = source.split(['e', 'E']);
-    let mantissa = Decimal::from_str_exact(parts.next()?).ok()?;
-    let exponent = parts
-        .next()
-        .map(str::parse::<i32>)
-        .transpose()
-        .ok()?
-        .unwrap_or(0);
-    (mantissa.scale() as i32).checked_sub(exponent)
+    crate::core::value::utils::decimal_and_scale(source).map(|(_, scale)| scale)
 }
 
 /// Return None for an integer outside the supported precision range.

@@ -84,12 +84,43 @@ pub mod utils {
     /// Parse the written decimal without rounding a mantissa or converting
     /// unsupported magnitudes to a floating-point approximation.
     pub fn decimal_from_text(text: &str) -> Option<Decimal> {
-        if let Some((mantissa, _)) = text.split_once(['e', 'E']) {
-            Decimal::from_str_exact(mantissa).ok()?;
-            Decimal::from_scientific(text).ok()
-        } else {
-            Decimal::from_str_exact(text).ok()
+        decimal_and_scale(text).map(|(value, _)| value)
+    }
+
+    /// Return the exact amount and the source scale, including negative scales.
+    pub(crate) fn decimal_and_scale(text: &str) -> Option<(Decimal, i32)> {
+        let Some((mantissa, exponent)) = text.split_once(['e', 'E']) else {
+            let value = Decimal::from_str_exact(text).ok()?;
+            return Some((value, value.scale() as i32));
+        };
+        // The mantissa can have more than 28 fractional digits even when
+        // the final value and its written precision fit. Accumulate only the
+        // coefficient, with no allocation proportional to the exponent.
+        let exponent = exponent.parse::<i32>().ok()?;
+        let unsigned = mantissa.strip_prefix(['-', '+']).unwrap_or(mantissa);
+        let (whole, fraction) = unsigned.split_once('.').unwrap_or((unsigned, ""));
+        if whole.is_empty() && fraction.is_empty() {
+            return None;
         }
+        let mut coefficient = 0i128;
+        for digit in whole.bytes().chain(fraction.bytes()) {
+            if !digit.is_ascii_digit() {
+                return None;
+            }
+            coefficient = coefficient
+                .checked_mul(10)?
+                .checked_add(i128::from(digit - b'0'))?;
+        }
+        if mantissa.starts_with('-') {
+            coefficient = -coefficient;
+        }
+        let scale = i32::try_from(fraction.len()).ok()?.checked_sub(exponent)?;
+        if scale < 0 && coefficient != 0 {
+            let places = scale.unsigned_abs();
+            coefficient = coefficient.checked_mul(10i128.checked_pow(places)?)?;
+        }
+        let value = Decimal::try_from_i128_with_scale(coefficient, scale.max(0) as u32).ok()?;
+        Some((value, scale))
     }
 
     /// Convert a shared node while preserving source decimals and object identity.
