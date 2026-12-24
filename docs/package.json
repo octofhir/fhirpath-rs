@@ -11,10 +11,10 @@
   },
   "dependencies": {
     "@astrojs/check": "^0.9.12",
-    "@astrojs/markdown-remark": "^7.3.10",
-    "@astrojs/starlight": "^0.43.2",
-    "astro": "^7.4.13",
-    "typescript": "^7.0.2"
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.5.2",
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=22.23.4"
