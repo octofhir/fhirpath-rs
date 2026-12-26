@@ -1,3 +1,7 @@
+## [0.5.16](https://github.com/octofhir/fhirpath-rs/compare/v0.5.15...v0.5.16) (2026-12-26)
+
+- fix: preserve pathname in metadata-aware evaluation and CLI output [skip pages] ([ae1b32d](https://github.com/octofhir/fhirpath-rs/commit/ae1b32da100b6a844ee9e8dae4a5f10f45a77b6e))
+
 ## [0.5.15](https://github.com/octofhir/fhirpath-rs/compare/v0.5.14...v0.5.15) (2026-12-26)
 
 - Use FHIRSchema 0.4.2 in the CLI and conformance tools [skip pages] ([17abac7](https://github.com/octofhir/fhirpath-rs/commit/17abac786e006c305b43f1465858c0ab80ac441e))
