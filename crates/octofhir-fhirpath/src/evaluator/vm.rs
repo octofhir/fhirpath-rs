@@ -460,16 +460,7 @@ impl<'a> Callback<'a> {
         {
             // This stack cannot enqueue recursive callbacks. Poll it locally:
             // no child task, channel, or queue locks per predicate evaluation.
-            let mut stack = Stack::borrowed(&self.program, id, context.clone());
-            return poll_fn(|cx| {
-                let mut budget = 4096;
-                let result = stack.poll(cx, evaluator, self.bridge, &mut budget);
-                if result.is_pending() && budget == 0 {
-                    cx.waker().wake_by_ref();
-                }
-                result
-            })
-            .await;
+            return run_local(&self.program, id, evaluator, context, self.bridge).await;
         }
         let node = match self.program.addresses.get(&address(node)) {
             Some(&id) => NodeRef {
@@ -983,6 +974,27 @@ impl<'a> StackState<'a> {
     }
 }
 
+/// Callback-free instructions never submit another task. Poll with the
+/// caller's waker, preserving cooperative yields and provider suspension.
+async fn run_local(
+    program: &Arc<Program>,
+    entry: Id,
+    evaluator: &Evaluator,
+    context: &EvaluationContext,
+    bridge: &Bridge,
+) -> Result<EvaluationResult> {
+    let mut stack = Stack::borrowed(program, entry, context.clone());
+    poll_fn(|cx| {
+        let mut budget = 4096;
+        let result = stack.poll(cx, evaluator, bridge, &mut budget);
+        if result.is_pending() && budget == 0 {
+            cx.waker().wake_by_ref();
+        }
+        result
+    })
+    .await
+}
+
 pub(super) async fn run(
     program: Arc<Program>,
     evaluator: &Evaluator,
@@ -1001,6 +1013,9 @@ pub(super) async fn run_at(
         context.enable_path_tracking();
     }
     let bridge = Bridge::default();
+    if program.nodes[entry].callback_free {
+        return run_local(&program, entry, evaluator, context, &bridge).await;
+    }
     let root_wake = TaskWake::new(0, bridge.ready.clone());
     let mut tasks = vec![Task::new(
         NodeRef { program, id: entry },

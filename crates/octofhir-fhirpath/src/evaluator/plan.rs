@@ -19,6 +19,7 @@ enum Instruction {
     Value(Collection),
     Input,
     Path(Arc<str>),
+    Property(Arc<str>),
     Variable(Arc<str>),
     Execute(Arc<super::vm::Program>, usize),
     ShortCircuit(BinaryOperator, usize),
@@ -64,6 +65,12 @@ impl CompiledPlan {
                             .await?
                             .value,
                     )
+                }
+                Instruction::Property(name) => {
+                    let receiver = stack.pop().unwrap();
+                    let projected =
+                        Box::pin(evaluator.evaluate_path_from(name, &receiver, context)).await?;
+                    stack.push(projected.value);
                 }
                 Instruction::Variable(name) => {
                     stack.push(evaluator.evaluate_variable_sync(name, context)?.value)
@@ -158,6 +165,13 @@ fn lower(
         match node {
             ExpressionNode::Identifier(node) => {
                 out.push(Instruction::Path(Arc::from(node.name.as_str())));
+                return;
+            }
+            // Reuse the plan stack for property chains. The common limit
+            // check runs after each step, including intermediate arrays.
+            ExpressionNode::PropertyAccess(access) => {
+                lower(&access.object, evaluator, out, depth + 1, root, program);
+                out.push(Instruction::Property(Arc::from(access.property.as_str())));
                 return;
             }
             ExpressionNode::Variable(node) => {

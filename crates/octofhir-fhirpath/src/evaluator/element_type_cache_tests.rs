@@ -659,3 +659,60 @@ async fn prepared_last_lookup_distinguishes_properties_types_and_providers() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn sibling_lookups_are_local_to_one_projection_and_parent_type() {
+    let provider = Provider::new(2);
+    let engine = engine(provider.clone()).await;
+    let patient = FhirPathValue::resource((*source()).clone());
+    let observation = FhirPathValue::resource(serde_json::json!({
+        "resourceType": "Observation", "value": "other"
+    }));
+    let context = EvaluationContext::new(
+        Collection::from_values(vec![patient.clone(), patient, observation]),
+        provider.clone(),
+        None,
+        None,
+        None,
+    );
+    let missing = engine.evaluate("value", &context).await.unwrap().value;
+    assert_eq!(missing.len(), 3);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
+
+    provider.mode.store(3, Ordering::SeqCst);
+    assert!(engine.evaluate("value", &context).await.is_err());
+    provider.mode.store(1, Ordering::SeqCst);
+    let fresh = engine.evaluate("value", &context).await.unwrap().value;
+    assert!(
+        fresh
+            .iter()
+            .all(|v| v.type_info().name.as_deref() == Some("uri"))
+    );
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 5);
+}
+
+#[tokio::test]
+async fn indexed_navigation_resumes_after_a_pending_provider_lookup() {
+    let provider = Provider::new(0);
+    provider.pause_element.store(true, Ordering::SeqCst);
+    let engine = engine(provider.clone()).await;
+    let context = EvaluationContext::new(
+        Collection::single(FhirPathValue::resource((*source()).clone())),
+        provider.clone(),
+        None,
+        None,
+        None,
+    );
+    let task = tokio::spawn(async move { engine.evaluate("value[0]", &context).await });
+    provider.wait_until_entered().await;
+    provider.resume.add_permits(1);
+    let result = tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        result.value.to_json_value(),
+        serde_json::json!("https://example.org")
+    );
+}

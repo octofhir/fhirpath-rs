@@ -1083,7 +1083,11 @@ impl Evaluator {
         // Repeating siblings often share one declared type. Keep only the
         // last normalized element type, local to this projection.
         let mut flattened_type = None;
-        // Navigate each item in the input collection
+        // A projection has one property and one provider. Siblings with
+        // the same parent type share its declaration (including absence).
+        // Keep it local: ordinary providers can change between evaluations.
+        let mut previous_parent = None;
+        let mut declared_element_type = None;
         for (position, item) in input.iter().enumerate() {
             let start = result_values.len();
             match item {
@@ -1149,18 +1153,21 @@ impl Evaluator {
                         continue;
                     }
 
-                    // Use ModelProvider to get element type information
-                    let declared_element_type = context
-                        .navigation_element_type(&self.model_provider, type_info, identifier)
-                        .await
-                        .map_err(|e| {
-                            FhirPathError::evaluation_error(
-                                crate::core::error_code::FP0054,
-                                format!("Model provider error getting element type: {e}"),
-                            )
-                        })?;
-                    // Resolve each item first. For undeclared scalars, tag the
-                    // runtime value directly even when it carries extensions.
+                    if previous_parent.is_none_or(|parent| !Arc::ptr_eq(parent, type_info))
+                        || !context.schema_is_current()
+                    {
+                        declared_element_type = context
+                            .navigation_element_type(&self.model_provider, type_info, identifier)
+                            .await
+                            .map_err(|e| {
+                                FhirPathError::evaluation_error(
+                                    crate::core::error_code::FP0054,
+                                    format!("Model provider error getting element type: {e}"),
+                                )
+                            })?;
+                        previous_parent = Some(type_info);
+                    }
+                    // Tag undeclared scalars directly even with extensions.
                     let property = json.get(identifier);
                     // Two equally sized results suggest a dense projection.
                     // Bound the reservation for sparse or irregular inputs.
@@ -3246,16 +3253,9 @@ impl Evaluator {
                     });
                 }
 
-                let index_usize = *idx as usize;
-                if let Some(item) = collection.get(index_usize) {
-                    Ok(EvaluationResult {
-                        value: Collection::single(item.clone()),
-                    })
-                } else {
-                    Ok(EvaluationResult {
-                        value: Collection::empty(),
-                    })
-                }
+                Ok(EvaluationResult {
+                    value: collection.select_at(*idx as usize),
+                })
             } else {
                 Err(FhirPathError::evaluation_error(
                     crate::core::error_code::FP0051,

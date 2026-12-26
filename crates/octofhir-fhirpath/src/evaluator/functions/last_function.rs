@@ -53,14 +53,8 @@ impl PureFunctionEvaluator for LastFunctionEvaluator {
     }
 
     fn evaluate_sync(&self, input: Collection, _args: Vec<Collection>) -> Result<EvaluationResult> {
-        let result = if input.is_empty() {
-            Vec::new()
-        } else {
-            vec![input[input.len() - 1].clone()]
-        };
-
         Ok(EvaluationResult {
-            value: crate::core::Collection::from(result),
+            value: input.select_at(input.len().saturating_sub(1)),
         })
     }
 

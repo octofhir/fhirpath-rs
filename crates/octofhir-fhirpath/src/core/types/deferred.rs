@@ -74,6 +74,28 @@ impl Deferred {
         })
     }
 
+    /// Clone a single result without forcing unrelated primitive metadata.
+    pub(super) fn cloned_at(&self, index: usize) -> Option<FhirPathValue> {
+        if index >= self.len {
+            return None;
+        }
+        if let Ok(guard) = self.pending.try_lock()
+            && let Some(projection) = guard.as_ref()
+        {
+            let mut value = projection.values[index].clone();
+            // Entries are appended in output order, omitting plain values.
+            let entries = &projection.extensions.0;
+            if let Ok(pos) = entries.binary_search_by_key(&index, |(i, _)| *i)
+                && let Some(slot) = value.primitive_slot_mut()
+            {
+                slot.get_or_insert_with(WrappedPrimitiveElement::new)
+                    .extensions = parse_extensions(&entries[pos].1);
+            }
+            return Some(value);
+        }
+        self.values().get(index).cloned()
+    }
+
     pub(super) fn into_vec(self: Arc<Self>) -> Vec<FhirPathValue> {
         match Arc::try_unwrap(self) {
             Ok(inner) => inner
@@ -191,6 +213,18 @@ mod tests {
             vec![FhirPathValue::boolean(false), FhirPathValue::boolean(true)],
             pending,
         )
+    }
+
+    #[test]
+    fn selecting_one_position_leaves_other_extensions_deferred() {
+        let input = projected();
+        assert!(input.select_at(2).is_empty());
+        assert!(!input.select_at(0)[0].has_primitive_extensions());
+        let selected = input.select_at(1);
+        assert!(selected[0].has_primitive_extensions());
+        assert_eq!(input.projected_extensions(None).unwrap().len(), 3);
+        assert_eq!(selected[0], input[1]);
+        assert_eq!(input.select_at(1), selected);
     }
 
     #[test]

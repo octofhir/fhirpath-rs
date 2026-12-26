@@ -375,6 +375,16 @@ impl Collection {
         self.values().get(index)
     }
 
+    /// An owned singleton for the VM and positional functions. Unlike get(),
+    /// this need not expose a stable slice of all the materialized values.
+    pub(crate) fn select_at(&self, index: usize) -> Self {
+        let item = match &self.values {
+            CollectionStorage::Deferred(d) => d.cloned_at(index),
+            _ => self.get(index).cloned(),
+        };
+        item.map_or_else(Self::empty, Self::single)
+    }
+
     /// Get an iterator over the values in the collection
     pub fn iter(&self) -> std::slice::Iter<'_, FhirPathValue> {
         self.values().iter()

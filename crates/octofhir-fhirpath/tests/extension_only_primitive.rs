@@ -106,6 +106,18 @@ async fn repeated_primitive_keeps_nested_extensions_and_value_payloads() {
     let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model)
         .await
         .unwrap();
+    for selector in ["name.given[1]", "name.first().given.last()"] {
+        let expr = format!("{selector}.extension('outer').extension('inner').valueCoding.code");
+        assert_eq!(
+            engine
+                .evaluate(&expr, &context)
+                .await
+                .unwrap()
+                .value
+                .to_json_value(),
+            json!("abc")
+        );
+    }
     let names = engine.evaluate("name.given", &context).await.unwrap().value;
     assert_eq!(names.len(), 3);
     assert!(!names.get(0).unwrap().has_primitive_extensions());
