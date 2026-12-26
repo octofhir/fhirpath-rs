@@ -89,13 +89,13 @@ impl LazyFunctionEvaluator for WhereFunctionEvaluator {
             &evaluator,
         )
         .await?;
-        let context = Arc::new(context);
+        let mut scope = crate::evaluator::context::IterationScope::new(context);
 
         for (index, item) in input.iter().enumerate() {
-            let child_context = context.iteration_context(item, index, None);
+            let child_context = scope.bind(item, index);
 
             // Evaluate criteria expression with child context
-            let result = evaluator.evaluate(criteria_expr, &child_context).await?;
+            let result = evaluator.evaluate(criteria_expr, child_context).await?;
 
             // Check if result is truthy
             if is_truthy(&result.value) {

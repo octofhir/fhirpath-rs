@@ -1043,6 +1043,9 @@ impl Evaluator {
 
         let mut result_values = smallvec::SmallVec::<[FhirPathValue; 1]>::new();
 
+        // An undeclared scalar named after a FHIR primitive (e.g. id)
+        // has the same fallback type across this projection.
+        let mut primitive_fallback = None;
         // Navigate each item in the input collection
         for item in input.iter() {
             let start = result_values.len();
@@ -1119,6 +1122,39 @@ impl Evaluator {
                                 format!("Model provider error getting element type: {e}"),
                             )
                         })?;
+                    // Without a declaration or primitive metadata, avoid building
+                    // an Unknown type only to replace it with the runtime type.
+                    // Still resolve each item through the provider above.
+                    let property = json.get(identifier);
+                    if declared_element_type.is_none()
+                        && let Some(raw) = property
+                        && !raw.is_array()
+                        && !raw.is_object()
+                        && json.primitive_sibling(identifier).is_none()
+                    {
+                        let mut value = crate::core::value::utils::node_to_fhirpath_value(raw);
+                        if crate::typing::is_primitive_type(identifier) {
+                            let ty = primitive_fallback.get_or_insert_with(|| {
+                                Arc::new(crate::core::model_provider::TypeInfo {
+                                    type_name: identifier.to_owned(),
+                                    singleton: Some(true),
+                                    namespace: Some("FHIR".to_owned()),
+                                    name: Some(identifier.to_owned()),
+                                    is_empty: Some(false),
+                                })
+                            });
+                            value = FhirPathValue::wrap_value(value, ty.clone(), None);
+                        }
+                        result_values.push(value);
+                        Self::attach_origins(
+                            item,
+                            identifier,
+                            context,
+                            &mut result_values[start..],
+                        );
+                        continue;
+                    }
+
                     // An element the model declares under this exact name is not the base of
                     // a choice (`Coverage.subscriber` beside `Coverage.subscriberId`): when it
                     // is absent, it is empty.
@@ -1137,7 +1173,7 @@ impl Evaluator {
                     };
 
                     // Extract the value directly from JSON
-                    if let Some(property_value) = json.get(identifier) {
+                    if let Some(property_value) = property {
                         // If the property is a primitive (non-array, non-object), wrap with primitive element support
                         if !property_value.is_array() && !property_value.is_object() {
                             let wrapped = self

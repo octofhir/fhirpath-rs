@@ -104,14 +104,14 @@ impl LazyFunctionEvaluator for SelectFunctionEvaluator {
             }
             return Ok(EvaluationResult::new(Collection::from(results)));
         }
-        let context = Arc::new(context);
+        let mut scope = crate::evaluator::context::IterationScope::new(context);
 
         // Process each item in the input collection
         for (index, item) in input.iter().enumerate() {
-            let child_context = context.iteration_context(item, index, None);
+            let child_context = scope.bind(item, index);
 
             // Evaluate projection expression with child context
-            let result = evaluator.evaluate(projection_expr, &child_context).await?;
+            let result = evaluator.evaluate(projection_expr, child_context).await?;
 
             limit.check(results.len().saturating_add(result.value.len()))?;
             result.value.append_to(&mut results);

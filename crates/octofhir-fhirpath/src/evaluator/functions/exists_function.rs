@@ -99,23 +99,10 @@ impl LazyFunctionEvaluator for ExistsFunctionEvaluator {
             &evaluator,
         )
         .await?;
-        let context = &context;
-
+        let mut scope = crate::evaluator::context::IterationScope::new(context);
         for (index, item) in input.iter().enumerate() {
-            // Create child context for this iteration. `create_child_context`
-            // preserves the environment (shared root resource and parent
-            // variable scope) so `%resource`, `%rootResource`, `%context` and
-            // user-defined variables stay resolvable inside the criteria.
-            let iteration_context =
-                context.create_child_context(crate::core::Collection::single(item.clone()));
-
-            // Set lambda variables: $this = single item, $index = current index
-            iteration_context.set_this(item.clone());
-            iteration_context.set_index(index);
-
-            // Evaluate criteria expression in the iteration context
             let result = evaluator
-                .evaluate(criteria_expr, &iteration_context)
+                .evaluate(criteria_expr, scope.bind(item, index))
                 .await?;
 
             // Check if result is truthy - if so, return true immediately

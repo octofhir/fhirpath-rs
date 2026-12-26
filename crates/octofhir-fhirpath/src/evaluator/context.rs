@@ -213,6 +213,41 @@ pub struct EvaluationContext {
     hoist_scope: Option<Arc<HoistScope>>,
 }
 
+/// Scratch space for one lambda loop. A provider may retain a context clone
+/// or its input, so only reuse allocations with exclusive ownership.
+pub(super) struct IterationScope {
+    parent: Arc<EvaluationContext>,
+    child: Option<EvaluationContext>,
+}
+
+impl IterationScope {
+    pub(super) fn new(parent: EvaluationContext) -> Self {
+        Self {
+            parent: Arc::new(parent),
+            child: None,
+        }
+    }
+
+    pub(super) fn bind(&mut self, item: &FhirPathValue, index: usize) -> &EvaluationContext {
+        if let Some(child) = &mut self.child {
+            let variables = ScopeVariables {
+                this: Some(item.clone()),
+                index: Some(FhirPathValue::integer(index as i64)),
+                ..ScopeVariables::default()
+            };
+            if let Some(lock) = Arc::get_mut(&mut child.variables) {
+                *lock.get_mut() = variables;
+            } else {
+                child.variables = Arc::new(RwLock::new(variables));
+            }
+            child.input_collection.reset_single(item.clone());
+        } else {
+            self.child = Some(self.parent.iteration_context(item, index, None));
+        }
+        self.child.as_ref().unwrap()
+    }
+}
+
 /// Fixed slots avoid variable-name allocations and hashing inside lambdas.
 #[derive(Default, Clone)]
 struct ScopeVariables {
@@ -1038,6 +1073,36 @@ mod scope_tests {
             Some(FhirPathValue::integer(1))
         );
         assert_eq!(second.get_variable("local"), None);
+    }
+
+    #[test]
+    fn loop_rebinding_preserves_retained_contexts_and_clears_locals() {
+        let parent = crate::testing::test_context();
+        parent.set_variable("outer".into(), FhirPathValue::integer(7));
+        let mut scope = IterationScope::new(parent);
+        let first = scope.bind(&FhirPathValue::integer(10), 0).clone();
+        first.set_variable("local".into(), FhirPathValue::integer(8));
+        let second = scope.bind(&FhirPathValue::integer(20), 1);
+        assert_eq!(second.get_variable("local"), None);
+        let saved_input = second.input_collection().clone();
+        second.set_variable("temp".into(), FhirPathValue::boolean(true));
+        let third = scope.bind(&FhirPathValue::integer(30), 2);
+        assert_eq!(third.get_variable("temp"), None);
+        assert_eq!(third.get_variable("outer"), Some(FhirPathValue::integer(7)));
+        assert_eq!(
+            third.get_variable("$this"),
+            Some(FhirPathValue::integer(30))
+        );
+        assert_eq!(
+            third.get_variable("$index"),
+            Some(FhirPathValue::integer(2))
+        );
+        assert_eq!(first.get_variable("local"), Some(FhirPathValue::integer(8)));
+        assert_eq!(
+            first.get_variable("$this"),
+            Some(FhirPathValue::integer(10))
+        );
+        assert_eq!(saved_input.first(), Some(&FhirPathValue::integer(20)));
     }
 
     #[test]

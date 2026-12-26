@@ -136,6 +136,19 @@ impl Collection {
         }
     }
 
+    /// Reuse the singleton allocation unless a previous result still owns it.
+    pub(crate) fn reset_single(&mut self, value: FhirPathValue) {
+        if let CollectionStorage::One(slot) = &mut self.values
+            && let Some(current) = Arc::get_mut(slot)
+        {
+            *current = value;
+            self.is_ordered = true;
+            self.mixed = false;
+        } else {
+            *self = Self::single(value);
+        }
+    }
+
     /// Create a collection from a vector of values (ordered by default)
     pub fn from_values(values: Vec<FhirPathValue>) -> Self {
         Self {
