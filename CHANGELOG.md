@@ -1,3 +1,20 @@
+## [0.5.15](https://github.com/octofhir/fhirpath-rs/compare/v0.5.14...v0.5.15) (2026-12-26)
+
+- Use FHIRSchema 0.4.2 in the CLI and conformance tools [skip pages] ([17abac7](https://github.com/octofhir/fhirpath-rs/commit/17abac786e006c305b43f1465858c0ab80ac441e))
+- Enable pathname tracking before executing lowered property chains [skip pages] ([d3863d0](https://github.com/octofhir/fhirpath-rs/commit/d3863d0f8916f1e436fc71a805bc1c95209c80c6))
+- Share projected strings until FHIRPath callers need owned values [skip pages] ([915c32d](https://github.com/octofhir/fhirpath-rs/commit/915c32d9031c14ccbe18c7cf4e58c9b635bbeffc))
+- Reuse sibling model lookups and avoid VM scheduling and unrelated extension decoding [skip pages] ([1300e96](https://github.com/octofhir/fhirpath-rs/commit/1300e962fb98f5628bcb67542d44f9095d123723))
+- Defer primitive extension materialization and filter shared nodes by URL [skip pages] ([09a43ec](https://github.com/octofhir/fhirpath-rs/commit/09a43ecf9d66c96a2add3e885521d51b9afc96fb))
+- Project typed strings directly and reuse primitive tags with metadata [skip pages] ([153dcb3](https://github.com/octofhir/fhirpath-rs/commit/153dcb3460a9560b3faa33bb568b2a874f534df3))
+- Reuse string focus buffers and build primitive extension nodes directly [skip pages] ([4138174](https://github.com/octofhir/fhirpath-rs/commit/41381742b6842017292e06e0f8e8fb7dd77a2d3a))
+- Reuse prepared model lookups and project shared FHIR nodes directly [skip pages] ([7cf62f4](https://github.com/octofhir/fhirpath-rs/commit/7cf62f45526c0aa5da458e1adbc4543936ddd83a))
+- Reuse plain boolean results and primitive fallback types in FHIRPath navigation ([a83e68a](https://github.com/octofhir/fhirpath-rs/commit/a83e68a723d029b5879afaf4a6096060ce43f582))
+- Reuse isolated lambda scopes and avoid temporary scalar types during navigation ([a8eb7bc](https://github.com/octofhir/fhirpath-rs/commit/a8eb7bcf7499d982289e77b828ccf5ed7899fcb1))
+- build(deps): bump the docs-dependencies group across 1 directory with 4 updates ([948aea0](https://github.com/octofhir/fhirpath-rs/commit/948aea05bea6f78c3edf0d706b7597b73f7146a9))
+- deps(deps): bump indexmap from 2.14.2 to 2.15.0 ([829b948](https://github.com/octofhir/fhirpath-rs/commit/829b948ea5a2f169a18603cd5163793c09c379b8))
+- Show a local FHIRPath query with the Homebrew CLI and clarify R6 coverage [skip pages] ([8be7aae](https://github.com/octofhir/fhirpath-rs/commit/8be7aae584da9c622a4e19087844e2de041faf23))
+- chore: use FHIRSchema 0.4.0 in tooling and trim library dependencies ([8cd915d](https://github.com/octofhir/fhirpath-rs/commit/8cd915df74864c985ad587565c75410ea8279702))
+
 ## [0.5.14](https://github.com/octofhir/fhirpath-rs/compare/v0.5.13...v0.5.14) (2026-12-15)
 
 - chore: replace yanked lockfile entries and simplify REPL checks ([39e18d7](https://github.com/octofhir/fhirpath-rs/commit/39e18d73e7645c9e06016daec524d1d57cdb73c5))
