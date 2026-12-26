@@ -248,3 +248,89 @@ async fn materialization_keeps_decimal_source_alongside_extensions() {
     assert_eq!(metadata.numeric_source.as_deref(), Some("1.2300"));
     assert_eq!(metadata.extensions[0].value, Some(json!("exact")));
 }
+
+#[tokio::test]
+async fn shared_string_projection_keeps_utf8_limits_metadata_and_owned_values() {
+    let patient = FhirPathValue::resource(json!({
+        "resourceType":"Patient",
+        "name":[
+            {"given":["A","Łukasz"],"_given":[null,{"extension":[{"url":"x","valueString":"second"}]}]},
+            {"given":["李","Z"],"_given":[{},null]}
+        ]
+    }));
+    let model = Arc::new(EmptyModelProvider);
+    let context =
+        EvaluationContext::new(Collection::single(patient), model.clone(), None, None, None);
+    let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model)
+        .await
+        .unwrap();
+    context.set_max_string_bytes(Some(6));
+    assert!(
+        engine
+            .evaluate("name.given.count()", &context)
+            .await
+            .is_err()
+    );
+    context.set_max_string_bytes(Some(7));
+    let values = engine.evaluate("name.given", &context).await.unwrap().value;
+    assert_eq!(values.len(), 4);
+    assert_eq!(values.to_json_value(), json!(["A", "Łukasz", "李", "Z"]));
+    assert_eq!(
+        engine
+            .evaluate("name.given[1].extension('x').valueString", &context)
+            .await
+            .unwrap()
+            .value
+            .to_json_value(),
+        json!("second")
+    );
+    let mut changed = values.clone();
+    changed.push(FhirPathValue::string("added"));
+    assert_eq!(changed.len(), 5);
+    assert_eq!(values.len(), 4);
+    assert_eq!(
+        serde_json::to_value(&values).unwrap(),
+        values.to_json_value()
+    );
+    let owned = values.into_vec();
+    assert_eq!(owned[1].as_string(), Some("Łukasz"));
+    assert!(owned[1].has_primitive_extensions());
+    assert!(owned[2].wrapped_primitive_element().is_some());
+    assert!(owned[3].wrapped_primitive_element().is_none());
+}
+
+#[tokio::test]
+async fn mixed_projection_preserves_string_prefix_and_later_extension_positions() {
+    let input = FhirPathValue::resource(json!({
+        "resourceType":"Patient",
+        "item":[
+            {"v":"first","_v":{"extension":[{"url":"x","valueString":"a"}]}},
+            {"v":42},
+            {"v":"third","_v":{"extension":[{"url":"x","valueString":"b"}]}}
+        ]
+    }));
+    let model = Arc::new(EmptyModelProvider);
+    let context =
+        EvaluationContext::new(Collection::single(input), model.clone(), None, None, None);
+    let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model)
+        .await
+        .unwrap();
+    assert_eq!(
+        engine
+            .evaluate("item.v", &context)
+            .await
+            .unwrap()
+            .value
+            .to_json_value(),
+        json!(["first", 42, "third"])
+    );
+    assert_eq!(
+        engine
+            .evaluate("item.v.extension('x').valueString", &context)
+            .await
+            .unwrap()
+            .value
+            .to_json_value(),
+        json!(["a", "b"])
+    );
+}

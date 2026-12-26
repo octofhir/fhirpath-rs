@@ -1,4 +1,4 @@
-//! Keep primitive extensions in the input tree until a caller asks for owned
+//! Keep projected strings and primitive extensions in the input tree until a caller asks for owned
 //! values. The public primitive representation stays independent of the tree.
 use super::{FhirPathValue, WrappedExtension, WrappedPrimitiveElement};
 use crate::core::node::FhirNode;
@@ -32,21 +32,71 @@ impl PendingExtensions {
     }
 }
 
+/// A string projection owns only references to immutable input text. Keep
+/// metadata presence separate: even an empty primitive element is observable.
+pub struct SharedString {
+    pub text: Arc<str>,
+    pub ty: Arc<super::TypeInfo>,
+    pub has_element: bool,
+}
+
+impl SharedString {
+    pub fn into_value(self) -> FhirPathValue {
+        FhirPathValue::String(
+            self.text.as_ref().to_owned(),
+            self.ty,
+            self.has_element.then(WrappedPrimitiveElement::new),
+        )
+    }
+}
+
+pub(super) enum Values {
+    Owned(Vec<FhirPathValue>),
+    Strings(Vec<SharedString>),
+}
+
+impl Values {
+    fn len(&self) -> usize {
+        match self {
+            Self::Owned(values) => values.len(),
+            Self::Strings(strings) => strings.len(),
+        }
+    }
+
+    fn cloned_at(&self, index: usize) -> FhirPathValue {
+        match self {
+            Self::Owned(values) => values[index].clone(),
+            Self::Strings(strings) => {
+                let s = &strings[index];
+                FhirPathValue::String(
+                    s.text.as_ref().to_owned(),
+                    s.ty.clone(),
+                    s.has_element.then(WrappedPrimitiveElement::new),
+                )
+            }
+        }
+    }
+}
+
 struct Projection {
-    values: Vec<FhirPathValue>,
+    values: Values,
     extensions: PendingExtensions,
 }
 
 impl Projection {
-    fn materialize(mut self) -> Vec<FhirPathValue> {
+    fn materialize(self) -> Vec<FhirPathValue> {
+        let mut values = match self.values {
+            Values::Owned(values) => values,
+            Values::Strings(strings) => strings.into_iter().map(SharedString::into_value).collect(),
+        };
         for (index, nodes) in self.extensions.0 {
-            if let Some(element) = self.values[index].primitive_slot_mut() {
+            if let Some(element) = values[index].primitive_slot_mut() {
                 element
                     .get_or_insert_with(WrappedPrimitiveElement::new)
                     .extensions = parse_extensions(&nodes);
             }
         }
-        self.values
+        values
     }
 }
 
@@ -59,7 +109,7 @@ pub(super) struct Deferred {
 }
 
 impl Deferred {
-    pub(super) fn new(values: Vec<FhirPathValue>, extensions: PendingExtensions) -> Self {
+    pub(super) fn new(values: Values, extensions: PendingExtensions) -> Self {
         Self {
             len: values.len(),
             pending: Mutex::new(Some(Projection { values, extensions })),
@@ -74,6 +124,14 @@ impl Deferred {
         })
     }
 
+    pub(super) fn with_strings<T>(&self, read: impl FnOnce(&[SharedString]) -> T) -> Option<T> {
+        let guard = self.pending.try_lock().ok()?;
+        match &guard.as_ref()?.values {
+            Values::Strings(strings) => Some(read(strings)),
+            Values::Owned(_) => None,
+        }
+    }
+
     /// Clone a single result without forcing unrelated primitive metadata.
     pub(super) fn cloned_at(&self, index: usize) -> Option<FhirPathValue> {
         if index >= self.len {
@@ -82,7 +140,7 @@ impl Deferred {
         if let Ok(guard) = self.pending.try_lock()
             && let Some(projection) = guard.as_ref()
         {
-            let mut value = projection.values[index].clone();
+            let mut value = projection.values.cloned_at(index);
             // Entries are appended in output order, omitting plain values.
             let entries = &projection.extensions.0;
             if let Ok(pos) = entries.binary_search_by_key(&index, |(i, _)| *i)
@@ -112,19 +170,21 @@ impl Deferred {
     pub(super) fn extensions(&self, url: Option<&str>) -> Option<Vec<FhirPathValue>> {
         let guard = self.pending.try_lock().ok()?;
         let projection = guard.as_ref()?;
-        if !projection.values.iter().all(|v| {
-            matches!(
-                v,
-                FhirPathValue::Boolean(..)
-                    | FhirPathValue::String(..)
-                    | FhirPathValue::Integer(..)
-                    | FhirPathValue::Decimal(..)
-                    | FhirPathValue::Date(..)
-                    | FhirPathValue::DateTime(..)
-                    | FhirPathValue::Time(..)
-            ) && !v.has_primitive_extensions()
-                && v.origin().is_none()
-        }) {
+        if let Values::Owned(values) = &projection.values
+            && !values.iter().all(|v| {
+                matches!(
+                    v,
+                    FhirPathValue::Boolean(..)
+                        | FhirPathValue::String(..)
+                        | FhirPathValue::Integer(..)
+                        | FhirPathValue::Decimal(..)
+                        | FhirPathValue::Date(..)
+                        | FhirPathValue::DateTime(..)
+                        | FhirPathValue::Time(..)
+                ) && !v.has_primitive_extensions()
+                    && v.origin().is_none()
+            })
+        {
             return None;
         }
         let mut result = Vec::new();

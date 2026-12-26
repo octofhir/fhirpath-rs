@@ -131,10 +131,10 @@ impl ValueLimits {
     #[inline]
     pub(crate) fn check_values(self, values: &Collection) -> crate::core::Result<()> {
         self.check(values.len())?;
-        if self.string_bytes != usize::MAX {
-            for s in values.iter().filter_map(FhirPathValue::as_string) {
-                check_string_size(s.len(), self.string_bytes)?;
-            }
+        if self.string_bytes != usize::MAX
+            && let Some(size) = values.string_over_limit(self.string_bytes)
+        {
+            check_string_size(size, self.string_bytes)?;
         }
         Ok(())
     }

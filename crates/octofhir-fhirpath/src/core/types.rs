@@ -106,7 +106,25 @@ impl Collection {
     pub(crate) fn deferred(values: Vec<FhirPathValue>, extensions: PendingExtensions) -> Self {
         debug_assert!(!extensions.is_empty() && !values.is_empty());
         Self {
-            values: CollectionStorage::Deferred(Arc::new(Deferred::new(values, extensions))),
+            values: CollectionStorage::Deferred(Arc::new(Deferred::new(
+                deferred::Values::Owned(values),
+                extensions,
+            ))),
+            is_ordered: true,
+            mixed: false,
+        }
+    }
+
+    pub(crate) fn shared_strings(
+        strings: Vec<deferred::SharedString>,
+        extensions: PendingExtensions,
+    ) -> Self {
+        debug_assert!(!strings.is_empty());
+        Self {
+            values: CollectionStorage::Deferred(Arc::new(Deferred::new(
+                deferred::Values::Strings(strings),
+                extensions,
+            ))),
             is_ordered: true,
             mixed: false,
         }
@@ -446,8 +464,34 @@ impl Collection {
         }
     }
 
+    pub(crate) fn string_over_limit(&self, limit: usize) -> Option<usize> {
+        if let CollectionStorage::Deferred(d) = &self.values
+            && let Some(result) =
+                d.with_strings(|strings| strings.iter().map(|s| s.text.len()).find(|&n| n > limit))
+        {
+            return result;
+        }
+        self.iter()
+            .filter_map(FhirPathValue::as_string)
+            .map(str::len)
+            .find(|&n| n > limit)
+    }
+
     /// Convert to serde_json::Value
     pub fn to_json_value(&self) -> JsonValue {
+        if let CollectionStorage::Deferred(d) = &self.values
+            && let Some(result) = d.with_strings(|strings| match strings {
+                [only] => JsonValue::String(only.text.to_string()),
+                _ => JsonValue::Array(
+                    strings
+                        .iter()
+                        .map(|s| JsonValue::String(s.text.to_string()))
+                        .collect(),
+                ),
+            })
+        {
+            return result;
+        }
         match self.len() {
             0 => JsonValue::Null,
             1 => self[0].to_json_value(),

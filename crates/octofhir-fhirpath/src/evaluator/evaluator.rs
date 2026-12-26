@@ -10,7 +10,7 @@ use super::context::EvaluationContext;
 use super::result::{EvaluationResult, EvaluationResultWithMetadata};
 use crate::ast::ExpressionNode;
 use crate::core::trace::SharedTraceProvider;
-use crate::core::types::deferred::{PendingExtensions, parse_extensions};
+use crate::core::types::deferred::{PendingExtensions, SharedString, parse_extensions};
 use crate::core::{Collection, FhirPathError, FhirPathValue, ModelProvider, Result};
 use crate::evaluator::operations::union_operator::UnionOperatorEvaluator;
 use crate::evaluator::operator_registry::OperationEvaluator;
@@ -1066,6 +1066,10 @@ impl Evaluator {
         {
             return Ok(EvaluationResult { value });
         }
+        use crate::core::node::FhirNode;
+        // Keep a homogeneous prefix compact. Once an ordinary value is
+        // emitted, all following values use the original ordered buffer.
+        let mut strings: Vec<SharedString> = Vec::new();
         let mut pending = PendingExtensions::default();
         // Check if identifier starts with capital letter (potential resource type)
         let is_resource_type_check = identifier
@@ -1089,7 +1093,8 @@ impl Evaluator {
         let mut previous_parent = None;
         let mut declared_element_type = None;
         for (position, item) in input.iter().enumerate() {
-            let start = result_values.len();
+            let owned_start = result_values.len();
+            let start = strings.len() + owned_start;
             match item {
                 FhirPathValue::Resource(json, type_info, _) => {
                     // Handle resource type validation when identifier starts with capital letter
@@ -1178,8 +1183,44 @@ impl Evaluator {
                         && raw.as_array().map_or(1, |values| values.len()) == start
                     {
                         pending.reserve_siblings(input.len() - 1);
-                        result_values
-                            .reserve_exact((input.len() - 1).saturating_mul(start).min(256));
+                        let additional = (input.len() - 1).saturating_mul(start).min(256);
+                        if strings.is_empty() {
+                            result_values.reserve_exact(additional);
+                        } else {
+                            strings.reserve_exact(additional);
+                        }
+                    }
+                    // Preserve the existing scalar conversion for temporal
+                    // types, model-specific Unknown tags and path tracking.
+                    if input.len() > 1
+                        && result_values.is_empty()
+                        && let Some(FhirNode::Str(text)) = property
+                        && !context.tracks_paths()
+                        && declared_element_type.as_ref().is_none_or(|ty| {
+                            ty.type_name != "Unknown" && !self.is_temporal_type(&ty.type_name)
+                        })
+                    {
+                        let ty = declared_element_type.clone().unwrap_or_else(|| {
+                            if crate::typing::is_primitive_type(identifier) {
+                                primitive_fallback
+                                    .get_or_insert_with(|| {
+                                        Self::primitive_fallback_type(identifier)
+                                    })
+                                    .clone()
+                            } else {
+                                octofhir_fhir_model::type_constants::STRING_TYPE.clone()
+                            }
+                        });
+                        let meta = json.primitive_sibling(identifier);
+                        if let Some(node) = meta {
+                            pending.record(start, node);
+                        }
+                        strings.push(SharedString {
+                            text: text.clone(),
+                            ty,
+                            has_element: meta.is_some(),
+                        });
+                        continue;
                     }
                     if declared_element_type.is_none()
                         && let Some(raw) = property
@@ -1203,7 +1244,7 @@ impl Evaluator {
                             item,
                             identifier,
                             context,
-                            &mut result_values[start..],
+                            &mut result_values[owned_start..],
                         );
                         continue;
                     }
@@ -1243,6 +1284,39 @@ impl Evaluator {
                             let element =
                                 Self::flattened_type(property_type_info, &mut flattened_type);
                             if let Some(items) = property_value.as_array() {
+                                if result_values.is_empty()
+                                    && !items.is_empty()
+                                    && (items.len() > 1 || input.len() > 1)
+                                    && items.iter().all(|v| matches!(v, FhirNode::Str(_)))
+                                    && !context.tracks_paths()
+                                    && element.type_name != "Unknown"
+                                    && !self.is_temporal_type(&element.type_name)
+                                {
+                                    let metadata = json
+                                        .primitive_sibling(identifier)
+                                        .and_then(FhirNode::as_array)
+                                        .unwrap_or_default();
+                                    // Longer metadata arrays may add value-less siblings.
+                                    if metadata.len() <= items.len() {
+                                        strings.reserve(items.len());
+                                        for (index, item) in items.iter().enumerate() {
+                                            let FhirNode::Str(text) = item else {
+                                                unreachable!()
+                                            };
+                                            let meta =
+                                                metadata.get(index).filter(|node| node.is_object());
+                                            if let Some(node) = meta {
+                                                pending.record(start + index, node);
+                                            }
+                                            strings.push(SharedString {
+                                                text: text.clone(),
+                                                ty: element.clone(),
+                                                has_element: meta.is_some(),
+                                            });
+                                        }
+                                        continue;
+                                    }
+                                }
                                 result_values.reserve(items.len());
                             }
                             self.append_flattened(
@@ -1535,9 +1609,21 @@ impl Evaluator {
                 }
             }
             // Record where each value navigated from a resource sits, for pathname().
-            Self::attach_origins(item, identifier, context, &mut result_values[start..]);
+            Self::attach_origins(item, identifier, context, &mut result_values[owned_start..]);
         }
 
+        if !strings.is_empty() {
+            if result_values.is_empty() {
+                return Ok(EvaluationResult {
+                    value: Collection::shared_strings(strings, pending),
+                });
+            }
+            // A heterogeneous projection must expose a single ordered slice.
+            let mut combined = Vec::with_capacity(strings.len() + result_values.len());
+            combined.extend(strings.into_iter().map(SharedString::into_value));
+            combined.extend(result_values);
+            result_values = smallvec::SmallVec::from_vec(combined);
+        }
         let value = match result_values.len() {
             _ if !pending.is_empty() => Collection::deferred(result_values.into_vec(), pending),
             0 => Collection::empty(),
