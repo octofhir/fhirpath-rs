@@ -28,10 +28,33 @@ async fn projected_properties_track_paths_only_when_requested() {
         let patient = FhirPathValue::resource(json!({
             "resourceType":"Patient", "name":[{"given":["A","B"]}], "birthDate":"2000-01-01"
         }));
-        let context =
-            EvaluationContext::new(Collection::single(patient), model.clone(), None, None, None);
-        let result = engine.evaluate(expression, &context).await.unwrap();
-        assert_eq!(result.value.to_json_value(), expected, "{expression}");
-        assert_eq!(context.tracks_paths(), tracked, "{expression}");
+        for metadata in [false, true] {
+            let context = EvaluationContext::new(
+                Collection::single(patient.clone()),
+                model.clone(),
+                None,
+                None,
+                None,
+            );
+            let result = if metadata {
+                engine
+                    .evaluate_with_metadata(expression, &context)
+                    .await
+                    .unwrap()
+                    .result
+            } else {
+                engine.evaluate(expression, &context).await.unwrap()
+            };
+            assert_eq!(
+                result.value.to_json_value(),
+                expected,
+                "{expression}, metadata={metadata}"
+            );
+            assert_eq!(
+                context.tracks_paths(),
+                tracked,
+                "{expression}, metadata={metadata}"
+            );
+        }
     }
 }

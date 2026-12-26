@@ -52,3 +52,36 @@ fn ordered_equivalence_applies_to_single_and_streamed_inputs() {
         }
     }
 }
+
+#[test]
+fn raw_evaluation_preserves_paths_through_metadata_collection() {
+    let input = r#"{"resourceType":"Patient","name":[{"given":["Ada","Louise"]}],"birthDate":"2001-01-01"}"#;
+    for (expression, expected) in [
+        (
+            "Patient.name.given.pathname()",
+            serde_json::json!(["Patient.name[0].given[0]", "Patient.name[0].given[1]"]),
+        ),
+        (
+            "Patient.birthDate.pathname(true)",
+            serde_json::json!(["Patient.birthDate"]),
+        ),
+        ("Patient.name.given.count()", serde_json::json!([2])),
+    ] {
+        let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("octofhir-fhirpath"));
+        let output = cmd
+            .args([
+                "--quiet",
+                "--output-format",
+                "raw",
+                "evaluate",
+                expression,
+                "--input",
+                input,
+            ])
+            .assert()
+            .success();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&output.get_output().stdout).unwrap();
+        assert_eq!(actual, expected, "{expression}");
+    }
+}

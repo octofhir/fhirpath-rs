@@ -501,6 +501,11 @@ impl Evaluator {
         context
             .value_limits()
             .check_values(context.input_collection())?;
+        // The metadata walker evaluates receivers before their method calls.
+        // Capture paths from the root, just as the VM does.
+        if super::vm::calls_pathname(node) {
+            context.enable_path_tracking();
+        }
         // Create metadata collector for this evaluation session
         let metadata_collector = Arc::new(super::metadata_collector::MetadataCollector::new());
 

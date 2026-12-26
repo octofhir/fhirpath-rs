@@ -39,7 +39,7 @@ pub(super) struct Program {
 }
 
 /// Whether `node` calls `pathname()` anywhere (iterative: ASTs can be very deep).
-fn calls_pathname(node: &ExpressionNode) -> bool {
+pub(super) fn calls_pathname(node: &ExpressionNode) -> bool {
     let mut stack = vec![node];
     while let Some(node) = stack.pop() {
         match node {
