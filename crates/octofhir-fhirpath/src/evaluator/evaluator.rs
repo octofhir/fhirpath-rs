@@ -1071,6 +1071,7 @@ impl Evaluator {
         // An undeclared scalar named after a FHIR primitive (e.g. id)
         // has the same fallback type across this projection.
         let mut primitive_fallback = None;
+        let mut unknown_fallback = None;
         // Repeating siblings often share one declared type. Keep only the
         // last normalized element type, local to this projection.
         let mut flattened_type = None;
@@ -1184,13 +1185,17 @@ impl Evaluator {
                         element_type
                     } else {
                         // Fallback type info
-                        Arc::new(crate::core::model_provider::TypeInfo {
-                            type_name: "Unknown".to_string(),
-                            singleton: Some(true),
-                            namespace: Some("FHIR".to_string()),
-                            name: Some(identifier.to_string()),
-                            is_empty: Some(false),
-                        })
+                        unknown_fallback
+                            .get_or_insert_with(|| {
+                                Arc::new(crate::core::model_provider::TypeInfo {
+                                    type_name: "Unknown".to_string(),
+                                    singleton: Some(true),
+                                    namespace: Some("FHIR".to_string()),
+                                    name: Some(identifier.to_string()),
+                                    is_empty: Some(false),
+                                })
+                            })
+                            .clone()
                     };
 
                     // Extract the value directly from JSON
@@ -1475,23 +1480,13 @@ impl Evaluator {
                     // Other types don't have standard navigable properties
                     // But support extension(...) on primitives via wrapped primitive element
                     if identifier.starts_with("extension") && item.has_primitive_extensions() {
-                        // Helper to build Extension TypeInfo
-                        let ext_type_info =
-                            std::sync::Arc::new(crate::core::model_provider::TypeInfo {
-                                type_name: "Extension".to_string(),
-                                singleton: Some(true),
-                                namespace: Some("FHIR".to_string()),
-                                name: Some("Extension".to_string()),
-                                is_empty: Some(false),
-                            });
-
                         // Parse optional URL argument if provided: extension('...')
-                        let url_filter: Option<String> =
+                        let url_filter: Option<&str> =
                             if identifier.starts_with("extension(") && identifier.ends_with(')') {
                                 let inner = &identifier[10..identifier.len() - 1];
                                 let trimmed = inner.trim().trim_matches('\'').trim_matches('"');
                                 if !trimmed.is_empty() {
-                                    Some(trimmed.to_string())
+                                    Some(trimmed)
                                 } else {
                                     None
                                 }
@@ -1501,15 +1496,9 @@ impl Evaluator {
 
                         if let Some(pe) = item.wrapped_primitive_element() {
                             for ext in &pe.extensions {
-                                if url_filter.as_ref().map(|u| u == &ext.url).unwrap_or(true) {
-                                    // Build complete JSON for extension including value and nested extensions
-                                    let json = ext.to_json();
-                                    let ext_value = FhirPathValue::Resource(
-                                        crate::core::node::FhirNode::from_json(&json),
-                                        ext_type_info.clone(),
-                                        None,
-                                    );
-                                    result_values.push(ext_value);
+                                if url_filter.is_none_or(|u| u == ext.url) {
+                                    result_values
+                                        .push(FhirPathValue::extension_resource(ext.to_node()));
                                 }
                             }
                         }
@@ -2364,14 +2353,13 @@ impl Evaluator {
 
                     // Nested extensions
                     if let Some(nested) = obj.get("extension").and_then(|e| e.as_array()) {
-                        for n in nested {
-                            ext.extensions.push(parse_extension(n));
-                        }
+                        ext.extensions = nested.iter().map(parse_extension).collect();
                     }
 
                     ext
                 }
 
+                wrapped.extensions.reserve_exact(exts.len());
                 for ext in exts {
                     if ext.is_object() {
                         wrapped.extensions.push(parse_extension(ext));

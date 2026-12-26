@@ -154,15 +154,25 @@ impl Collection {
     }
 
     /// Reuse the singleton allocation unless a previous result still owns it.
-    pub(crate) fn reset_single(&mut self, value: FhirPathValue) {
+    pub(crate) fn reset_single(&mut self, value: &FhirPathValue) {
         if let CollectionStorage::One(slot) = &mut self.values
             && let Some(current) = Arc::get_mut(slot)
         {
-            *current = value;
+            if let (
+                FhirPathValue::String(text, ty, metadata),
+                FhirPathValue::String(src, src_ty, src_metadata),
+            ) = (&mut *current, value)
+            {
+                text.clone_from(src);
+                ty.clone_from(src_ty);
+                metadata.clone_from(src_metadata);
+            } else {
+                *current = value.clone();
+            }
             self.is_ordered = true;
             self.mixed = false;
         } else {
-            *self = Self::single(value);
+            *self = Self::single(value.clone());
         }
     }
 
@@ -471,7 +481,7 @@ mod collection_storage_tests {
             let plain = Collection::single(FhirPathValue::boolean(flag));
             let mut other = Collection::from_values(vec![FhirPathValue::boolean(flag)]);
             assert!(std::ptr::eq(plain.first().unwrap(), other.first().unwrap()));
-            other.reset_single(FhirPathValue::boolean(!flag));
+            other.reset_single(&FhirPathValue::boolean(!flag));
             assert_eq!(plain.to_json_value(), serde_json::json!(flag));
             assert_eq!(other.to_json_value(), serde_json::json!(!flag));
 
@@ -713,6 +723,46 @@ impl WrappedExtension {
         }
     }
 
+    /// Build the navigable extension directly, without copying its JSON payload.
+    pub(crate) fn to_node(&self) -> crate::core::node::FhirNode {
+        use crate::core::node::FhirNode;
+        static URL: LazyLock<Arc<str>> = LazyLock::new(|| Arc::from("url"));
+        static EXTENSION: LazyLock<Arc<str>> = LazyLock::new(|| Arc::from("extension"));
+        let url = (URL.clone(), FhirNode::Str(Arc::from(self.url.as_str())));
+        let payload = self.value_key.as_deref().zip(self.value.as_ref());
+        if self.extensions.is_empty() {
+            match payload {
+                None => return FhirNode::Object(Arc::new([url])),
+                Some((key, value)) if key.starts_with("value") => {
+                    return FhirNode::Object(Arc::new([
+                        url,
+                        (Arc::from(key), FhirNode::from_json(value)),
+                    ]));
+                }
+                _ => {}
+            }
+        } else if payload.is_none() {
+            // Respect the downstream serde_json map ordering feature.
+            static URL_FIRST: LazyLock<bool> = LazyLock::new(|| {
+                let mut keys = serde_json::Map::new();
+                keys.insert("url".into(), JsonValue::Null);
+                keys.insert("extension".into(), JsonValue::Null);
+                keys.keys().next().unwrap() == "url"
+            });
+            let nested = (
+                EXTENSION.clone(),
+                FhirNode::Array(self.extensions.iter().map(Self::to_node).collect()),
+            );
+            return FhirNode::Object(Arc::new(if *URL_FIRST {
+                [url, nested]
+            } else {
+                [nested, url]
+            }));
+        }
+        // Preserve map semantics for malformed extensions and custom keys.
+        FhirNode::from_json(&self.to_json())
+    }
+
     /// Convert to a complete JSON representation of the extension
     pub fn to_json(&self) -> JsonValue {
         let mut map = serde_json::Map::new();
@@ -733,6 +783,28 @@ impl WrappedExtension {
 
         JsonValue::Object(map)
     }
+}
+
+#[test]
+fn extension_node_preserves_payload_and_serialization_order() {
+    let mut outer = WrappedExtension::new("outer".into());
+    outer.extensions = vec![
+        WrappedExtension::new("empty".into()),
+        WrappedExtension::with_value(
+            "quantity".into(),
+            "valueQuantity".into(),
+            serde_json::json!({"value": 0.123456789123456, "unit": "mg"}),
+        ),
+        WrappedExtension::with_value(
+            "integer".into(),
+            "valueInteger64".into(),
+            serde_json::json!(9007199254740993_i64),
+        ),
+    ];
+    assert_eq!(
+        serde_json::to_string(&outer.to_node()).unwrap(),
+        serde_json::to_string(&outer.to_json()).unwrap()
+    );
 }
 
 /// FHIRPath value type with wrapped terminology and TypeInfo integration
@@ -1030,6 +1102,19 @@ fn normalize_ucum_unit(unit: &str) -> Cow<'_, str> {
 }
 
 impl FhirPathValue {
+    pub(crate) fn extension_resource(node: crate::core::node::FhirNode) -> Self {
+        static TYPE: LazyLock<Arc<TypeInfo>> = LazyLock::new(|| {
+            Arc::new(TypeInfo {
+                type_name: "Extension".into(),
+                name: Some("Extension".into()),
+                namespace: Some("FHIR".into()),
+                singleton: Some(true),
+                is_empty: Some(false),
+            })
+        });
+        Self::Resource(node, TYPE.clone(), None)
+    }
+
     /// Create an integer value with default TypeInfo
     pub fn integer(value: i64) -> Self {
         Self::Integer(value, INTEGER_TYPE.clone(), None)

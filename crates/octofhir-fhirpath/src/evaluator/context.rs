@@ -240,17 +240,16 @@ impl IterationScope {
 
     pub(super) fn bind(&mut self, item: &FhirPathValue, index: usize) -> &EvaluationContext {
         if let Some(child) = &mut self.child {
-            let variables = ScopeVariables {
-                this: Some(item.clone()),
-                index: Some(FhirPathValue::integer(index as i64)),
-                ..ScopeVariables::default()
-            };
-            if let Some(lock) = Arc::get_mut(&mut child.variables) {
-                *lock.get_mut() = variables;
-            } else {
-                child.variables = Arc::new(RwLock::new(variables));
+            // Drop the old focus before testing whether the singleton is unique.
+            // A retained context or result must still see the previous item.
+            if Arc::get_mut(&mut child.variables).is_none() {
+                child.variables = Arc::new(RwLock::new(ScopeVariables::default()));
             }
-            child.input_collection.reset_single(item.clone());
+            let variables = Arc::get_mut(&mut child.variables).unwrap().get_mut();
+            *variables = ScopeVariables::default();
+            child.input_collection.reset_single(item);
+            variables.focus = Some(child.input_collection.clone());
+            variables.index = Some(FhirPathValue::integer(index as i64));
         } else {
             self.child = Some(self.parent.iteration_context(item, index, None));
         }
@@ -262,6 +261,7 @@ impl IterationScope {
 #[derive(Default, Clone)]
 struct ScopeVariables {
     this: Option<FhirPathValue>,
+    focus: Option<Collection>,
     index: Option<FhirPathValue>,
     total: Option<FhirPathValue>,
     named: HashMap<String, FhirPathValue>,
@@ -270,7 +270,7 @@ struct ScopeVariables {
 impl ScopeVariables {
     fn get(&self, name: &str) -> Option<&FhirPathValue> {
         match name {
-            "$this" => self.this.as_ref(),
+            "$this" => self.this.as_ref().or_else(|| self.focus.as_ref()?.first()),
             "$index" => self.index.as_ref(),
             "$total" => self.total.as_ref(),
             _ => self.named.get(name),
@@ -688,14 +688,15 @@ impl EvaluationContext {
         index: usize,
         total: Option<usize>,
     ) -> Self {
+        let input_collection = Collection::single(item.clone());
         let variables = ScopeVariables {
-            this: Some(item.clone()),
+            focus: Some(input_collection.clone()),
             index: Some(FhirPathValue::integer(index as i64)),
             total: total.map(|size| FhirPathValue::integer(size as i64)),
             ..ScopeVariables::default()
         };
         Self {
-            input_collection: Collection::single(item.clone()),
+            input_collection,
             shared: self.shared.clone(),
             variables: Arc::new(RwLock::new(variables)),
             parent_context: Some(self.clone()),
@@ -1093,6 +1094,23 @@ mod scope_tests {
             Some(FhirPathValue::integer(1))
         );
         assert_eq!(second.get_variable("local"), None);
+    }
+
+    #[test]
+    fn rebinding_strings_preserves_saved_focus_and_resets_overrides() {
+        let mut scope = IterationScope::new(crate::testing::test_context());
+        let text = FhirPathValue::string("abc".repeat(100));
+        let first = scope.bind(&text, 0);
+        let saved = first.input_collection().clone();
+        first.set_variable("$this".into(), FhirPathValue::integer(42));
+        assert_eq!(
+            first.get_variable("$this"),
+            Some(FhirPathValue::integer(42))
+        );
+        scope.bind(&FhirPathValue::string("longer"), 1);
+        let last = scope.bind(&FhirPathValue::string("x"), 2);
+        assert_eq!(last.get_variable("$this"), Some(FhirPathValue::string("x")));
+        assert_eq!(saved.first(), Some(&text));
     }
 
     #[test]

@@ -119,4 +119,21 @@ async fn repeated_primitive_keeps_nested_extensions_and_value_payloads() {
     );
     assert_eq!(outer.extensions[0].value, Some(json!({"code":"abc"})));
     assert!(!names.get(2).unwrap().has_primitive_extensions());
+
+    for expression in [
+        "name.given.extension('outer').extension('inner').valueCoding.code",
+        "name.given.extension.extension.valueCoding.code",
+    ] {
+        let codes = engine.evaluate(expression, &context).await.unwrap().value;
+        assert_eq!(codes.len(), 1);
+        assert!(matches!(codes.first(), Some(FhirPathValue::String(code, ..)) if code == "abc"));
+    }
+    assert!(
+        engine
+            .evaluate("name.given.extension('missing')", &context)
+            .await
+            .unwrap()
+            .value
+            .is_empty()
+    );
 }

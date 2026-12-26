@@ -6,7 +6,6 @@
 use async_trait::async_trait;
 use std::sync::Arc;
 
-use crate::core::model_provider::TypeInfo;
 use crate::core::{Collection, FhirPathError, FhirPathValue, Result};
 use crate::evaluator::EvaluationResult;
 use crate::evaluator::function_registry::{
@@ -81,24 +80,16 @@ impl PureFunctionEvaluator for ExtensionFunctionEvaluator {
         // Process input collection to find matching extensions
         let mut matching_extensions = Vec::new();
 
-        for item in input {
+        for item in input.iter() {
             // Handle complex types/resources with direct extension arrays
-            if let FhirPathValue::Resource(json, _, _) = &item {
+            if let FhirPathValue::Resource(json, _, _) = item {
                 if let Some(extensions) = json.get("extension").and_then(|e| e.as_array()) {
                     for extension in extensions {
                         if let Some(url_str) = extension.get("url").and_then(|u| u.as_str())
                             && url_str == target_url
                         {
-                            let type_info = Arc::new(TypeInfo {
-                                type_name: "Extension".to_string(),
-                                name: Some("Extension".to_string()),
-                                is_empty: Some(false),
-                                namespace: Some("FHIR".to_string()),
-                                singleton: Some(true),
-                            });
-                            let extension_value =
-                                FhirPathValue::Resource(extension.clone(), type_info, None);
-                            matching_extensions.push(extension_value);
+                            matching_extensions
+                                .push(FhirPathValue::extension_resource(extension.clone()));
                         }
                     }
                 }
@@ -107,21 +98,8 @@ impl PureFunctionEvaluator for ExtensionFunctionEvaluator {
                 if let Some(pe) = item.wrapped_primitive_element() {
                     for ext in &pe.extensions {
                         if ext.url == target_url {
-                            // Build complete extension JSON including value and nested extensions
-                            let json = ext.to_json();
-                            let type_info = Arc::new(TypeInfo {
-                                type_name: "Extension".to_string(),
-                                name: Some("Extension".to_string()),
-                                is_empty: Some(false),
-                                namespace: Some("FHIR".to_string()),
-                                singleton: Some(true),
-                            });
-                            let extension_value = FhirPathValue::Resource(
-                                crate::core::node::FhirNode::from_json(&json),
-                                type_info,
-                                None,
-                            );
-                            matching_extensions.push(extension_value);
+                            matching_extensions
+                                .push(FhirPathValue::extension_resource(ext.to_node()));
                         }
                     }
                 }
