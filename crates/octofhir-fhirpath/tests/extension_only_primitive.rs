@@ -137,3 +137,48 @@ async fn repeated_primitive_keeps_nested_extensions_and_value_payloads() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn undeclared_scalar_metadata_preserves_runtime_types_and_per_item_extensions() {
+    let patient = FhirPathValue::resource(json!({
+        "resourceType": "Patient",
+        "item": [
+            {"id":"a", "_id":{"extension":[{"url":"x","valueString":"one"}]}, "active":true, "_active":{"extension":[{"url":"x","valueString":"yes"}]}},
+            {"id":"b", "active":false},
+            {"id":"c", "_id":{"extension":[{"url":"x","valueString":"three"}]}}
+        ]
+    }));
+    let model = Arc::new(EmptyModelProvider);
+    let context =
+        EvaluationContext::new(Collection::single(patient), model.clone(), None, None, None);
+    let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model)
+        .await
+        .unwrap();
+    let ids = engine.evaluate("item.id", &context).await.unwrap().value;
+    assert_eq!(ids.len(), 3);
+    for value in ids.iter() {
+        assert_eq!(value.type_info().type_name, "id");
+        assert_eq!(value.type_info().namespace.as_deref(), Some("FHIR"));
+    }
+    assert!(!ids.get(1).unwrap().has_primitive_extensions());
+    let active = engine
+        .evaluate("item.active", &context)
+        .await
+        .unwrap()
+        .value;
+    assert_eq!(active.len(), 2);
+    assert_eq!(
+        active.first().unwrap().type_info(),
+        active.get(1).unwrap().type_info()
+    );
+    assert!(active.first().unwrap().has_primitive_extensions());
+    assert!(!active.get(1).unwrap().has_primitive_extensions());
+    let values = engine
+        .evaluate("item.id.extension('x').valueString", &context)
+        .await
+        .unwrap()
+        .value;
+    assert_eq!(values.len(), 2);
+    assert!(matches!(values.first(), Some(FhirPathValue::String(v, ..)) if v == "one"));
+    assert!(matches!(values.get(1), Some(FhirPathValue::String(v, ..)) if v == "three"));
+}
