@@ -182,3 +182,57 @@ async fn undeclared_scalar_metadata_preserves_runtime_types_and_per_item_extensi
     assert!(matches!(values.first(), Some(FhirPathValue::String(v, ..)) if v == "one"));
     assert!(matches!(values.get(1), Some(FhirPathValue::String(v, ..)) if v == "three"));
 }
+
+#[tokio::test]
+async fn sparse_primitive_extensions_follow_output_positions_across_siblings() {
+    let patient = FhirPathValue::resource(json!({
+        "resourceType":"Patient",
+        "name":[
+            {"given":[null,"one",null], "_given":[null,{"extension":[{"url":"x","valueString":"a"}]}, {"extension":[{"url":"x","valueString":"b"}]}]},
+            {"given":["two","three"], "_given":[null,{"extension":[{"url":"x","valueString":"c"}]}]}
+        ]
+    }));
+    let model = Arc::new(EmptyModelProvider);
+    let context =
+        EvaluationContext::new(Collection::single(patient), model.clone(), None, None, None);
+    let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model)
+        .await
+        .unwrap();
+    let given = engine.evaluate("name.given", &context).await.unwrap().value;
+    assert_eq!(given.len(), 4);
+    assert!(given[0].has_primitive_extensions());
+    assert!(!given[2].has_primitive_extensions());
+    assert!(given[3].has_primitive_extensions());
+    for path in [
+        "name.given.extension('x').valueString",
+        "name.given.extension.valueString",
+    ] {
+        let result = engine.evaluate(path, &context).await.unwrap().value;
+        assert_eq!(result.to_json_value(), json!(["a", "b", "c"]));
+    }
+}
+
+#[tokio::test]
+async fn materialization_keeps_decimal_source_alongside_extensions() {
+    let input = Collection::from_json_str(
+        r#"{"resourceType":"Observation","valueDecimal":1.2300,
+            "_valueDecimal":{"extension":[{"url":"x","valueString":"exact"}]}}"#,
+        None,
+    )
+    .await
+    .unwrap();
+    let model = Arc::new(EmptyModelProvider);
+    let context = EvaluationContext::new(input, model.clone(), None, None, None);
+    let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model)
+        .await
+        .unwrap();
+    let result = engine
+        .evaluate("valueDecimal", &context)
+        .await
+        .unwrap()
+        .value;
+    assert_eq!(result.len(), 1);
+    let metadata = result[0].wrapped_primitive_element().unwrap();
+    assert_eq!(metadata.numeric_source.as_deref(), Some("1.2300"));
+    assert_eq!(metadata.extensions[0].value, Some(json!("exact")));
+}

@@ -77,6 +77,10 @@ impl PureFunctionEvaluator for ExtensionFunctionEvaluator {
             }
         };
 
+        if let Some(value) = input.projected_extensions(Some(target_url)) {
+            return Ok(EvaluationResult { value });
+        }
+
         // Process input collection to find matching extensions
         let mut matching_extensions = Vec::new();
 

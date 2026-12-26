@@ -10,6 +10,7 @@ use super::context::EvaluationContext;
 use super::result::{EvaluationResult, EvaluationResultWithMetadata};
 use crate::ast::ExpressionNode;
 use crate::core::trace::SharedTraceProvider;
+use crate::core::types::deferred::{PendingExtensions, parse_extensions};
 use crate::core::{Collection, FhirPathError, FhirPathValue, ModelProvider, Result};
 use crate::evaluator::operations::union_operator::UnionOperatorEvaluator;
 use crate::evaluator::operator_registry::OperationEvaluator;
@@ -1059,6 +1060,13 @@ impl Evaluator {
         input: &Collection,
         context: &EvaluationContext,
     ) -> Result<EvaluationResult> {
+        if identifier == "extension"
+            && !context.tracks_paths()
+            && let Some(value) = input.projected_extensions(None)
+        {
+            return Ok(EvaluationResult { value });
+        }
+        let mut pending = PendingExtensions::default();
         // Check if identifier starts with capital letter (potential resource type)
         let is_resource_type_check = identifier
             .chars()
@@ -1162,6 +1170,7 @@ impl Evaluator {
                         && let Some(raw) = property
                         && raw.as_array().map_or(1, |values| values.len()) == start
                     {
+                        pending.reserve_siblings(input.len() - 1);
                         result_values
                             .reserve_exact((input.len() - 1).saturating_mul(start).min(256));
                     }
@@ -1173,7 +1182,7 @@ impl Evaluator {
                         let mut value = crate::core::value::utils::node_to_fhirpath_value(raw);
                         let metadata = json
                             .primitive_sibling(identifier)
-                            .map(Self::primitive_metadata);
+                            .map(|node| pending.record(start, node));
                         if crate::typing::is_primitive_type(identifier) {
                             let ty = primitive_fallback
                                 .get_or_insert_with(|| Self::primitive_fallback_type(identifier));
@@ -1216,14 +1225,12 @@ impl Evaluator {
                     if let Some(property_value) = property {
                         // If the property is a primitive (non-array, non-object), wrap with primitive element support
                         if !property_value.is_array() && !property_value.is_object() {
-                            let wrapped = self
-                                .wrap_json_with_type(
-                                    property_value,
-                                    property_type_info,
-                                    identifier,
-                                    json,
-                                )
-                                .await?;
+                            let meta = json.primitive_sibling(identifier);
+                            let wrapped = self.wrap_primitive(
+                                property_value,
+                                property_type_info,
+                                meta.map(|node| pending.record(start, node)),
+                            )?;
                             result_values.push(wrapped);
                         } else {
                             let element =
@@ -1236,6 +1243,7 @@ impl Evaluator {
                                 element,
                                 json,
                                 identifier,
+                                Some((&mut pending, start)),
                                 |value| result_values.push(value),
                             )?;
                         }
@@ -1524,6 +1532,7 @@ impl Evaluator {
         }
 
         let value = match result_values.len() {
+            _ if !pending.is_empty() => Collection::deferred(result_values.into_vec(), pending),
             0 => Collection::empty(),
             1 => Collection::single(result_values.pop().unwrap()),
             _ => Collection::from_values(result_values.into_vec()),
@@ -2114,7 +2123,7 @@ impl Evaluator {
         let mut results =
             Vec::with_capacity(property_value.as_array().map_or(1, |items| items.len()));
         let element = Self::flattened_type(type_info, &mut None);
-        self.append_flattened(property_value, element, parent, property, |value| {
+        self.append_flattened(property_value, element, parent, property, None, |value| {
             results.push(value)
         })?;
         Ok(results)
@@ -2126,6 +2135,7 @@ impl Evaluator {
         element_type_info: Arc<crate::core::model_provider::TypeInfo>,
         parent: &crate::core::node::FhirNode,
         property: &str,
+        mut pending: Option<(&mut PendingExtensions, usize)>,
         mut push: impl FnMut(FhirPathValue),
     ) -> Result<()> {
         use crate::core::node::FhirNode;
@@ -2141,13 +2151,22 @@ impl Evaluator {
                     for index in 0..arr.len().max(metadata.len()) {
                         let meta = metadata.get(index).filter(|node| node.is_object());
                         if let Some(value) = arr.get(index).filter(|node| !node.is_null()) {
-                            push(self.wrap_primitive(value, &element_type_info, meta)?);
+                            let element = meta.map(|node| match &mut pending {
+                                Some((deferred, pos)) => deferred.record(*pos, node),
+                                None => Self::primitive_metadata(node),
+                            });
+                            push(self.wrap_primitive(value, &element_type_info, element)?);
                         } else if let Some(meta) = meta {
                             push(FhirPathValue::Resource(
                                 meta.clone(),
                                 element_type_info.clone(),
                                 None,
                             ));
+                        } else {
+                            continue;
+                        }
+                        if let Some((_, pos)) = &mut pending {
+                            *pos += 1;
                         }
                     }
                     return Ok(());
@@ -2332,7 +2351,9 @@ impl Evaluator {
         self.wrap_primitive(
             value,
             type_info,
-            parent_object.primitive_sibling(property_name),
+            parent_object
+                .primitive_sibling(property_name)
+                .map(Self::primitive_metadata),
         )
     }
 
@@ -2343,37 +2364,7 @@ impl Evaluator {
         // Parse primitive element JSON to extract extensions
         let mut wrapped = crate::core::WrappedPrimitiveElement::new();
         if let Some(exts) = node.get("extension").and_then(FhirNode::as_array) {
-            fn parse_extension(obj: &FhirNode) -> crate::core::WrappedExtension {
-                // Extract URL
-                let url = obj
-                    .get("url")
-                    .and_then(|u| u.as_str())
-                    .unwrap_or("")
-                    .to_string();
-
-                // Only the value payload needs owned JSON. Walk URLs and
-                // nested extension arrays directly on the shared tree.
-                let mut ext =
-                    if let Some((key, v)) = obj.entries().find(|(k, _)| k.starts_with("value")) {
-                        crate::core::WrappedExtension::with_value(url, key.to_owned(), v.to_json())
-                    } else {
-                        crate::core::WrappedExtension::new(url)
-                    };
-
-                // Nested extensions
-                if let Some(nested) = obj.get("extension").and_then(|e| e.as_array()) {
-                    ext.extensions = nested.iter().map(parse_extension).collect();
-                }
-
-                ext
-            }
-
-            wrapped.extensions.reserve_exact(exts.len());
-            for ext in exts {
-                if ext.is_object() {
-                    wrapped.extensions.push(parse_extension(ext));
-                }
-            }
+            wrapped.extensions = parse_extensions(exts);
         }
         wrapped
     }
@@ -2382,7 +2373,7 @@ impl Evaluator {
         &self,
         value: &crate::core::node::FhirNode,
         type_info: &Arc<crate::core::model_provider::TypeInfo>,
-        primitive_element: Option<&crate::core::node::FhirNode>,
+        wrapped_primitive: Option<crate::core::WrappedPrimitiveElement>,
     ) -> Result<FhirPathValue> {
         // Handle temporal parsing for date/datetime/time types
         // Convert directly to appropriate FhirPathValue type instead of going through json_to_fhirpath_value
@@ -2391,8 +2382,6 @@ impl Evaluator {
         } else {
             crate::core::value::utils::node_to_fhirpath_value(value)
         };
-
-        let wrapped_primitive = primitive_element.map(Self::primitive_metadata);
 
         // Preserve primitive typing when we fall back to unknown metadata. For
         // real FHIR primitives (e.g., contained.id) prefer the declared FHIR

@@ -1,5 +1,7 @@
 //! Core FHIRPath type definitions with comprehensive value system
 
+pub(crate) mod deferred;
+use deferred::{Deferred, PendingExtensions};
 use octofhir_ucum::{Case, UnitRecord, lookup_unit};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
@@ -49,19 +51,28 @@ fn decimal_to_json_number(d: &Decimal) -> JsonValue {
 /// A collection of FHIRPath values - the fundamental evaluation result type.
 /// Empty collections allocate nothing; singleton and multi-value collections
 /// share Arc-backed storage with copy-on-write mutation.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub struct Collection {
     values: CollectionStorage,
     is_ordered: bool,
     mixed: bool, // Flag indicating this collection contains mixed types
 }
 
-#[derive(Clone, PartialEq, Default)]
+impl PartialEq for Collection {
+    fn eq(&self, other: &Self) -> bool {
+        self.is_ordered == other.is_ordered
+            && self.mixed == other.mixed
+            && self.values() == other.values()
+    }
+}
+
+#[derive(Clone, Default)]
 enum CollectionStorage {
     #[default]
     Empty,
     One(Arc<FhirPathValue>),
     Many(Arc<Vec<FhirPathValue>>),
+    Deferred(Arc<Deferred>),
 }
 
 impl CollectionStorage {
@@ -92,6 +103,22 @@ impl From<Vec<FhirPathValue>> for CollectionStorage {
 }
 
 impl Collection {
+    pub(crate) fn deferred(values: Vec<FhirPathValue>, extensions: PendingExtensions) -> Self {
+        debug_assert!(!extensions.is_empty() && !values.is_empty());
+        Self {
+            values: CollectionStorage::Deferred(Arc::new(Deferred::new(values, extensions))),
+            is_ordered: true,
+            mixed: false,
+        }
+    }
+
+    pub(crate) fn projected_extensions(&self, url: Option<&str>) -> Option<Self> {
+        let CollectionStorage::Deferred(deferred) = &self.values else {
+            return None;
+        };
+        deferred.extensions(url).map(Self::from_values)
+    }
+
     /// Read a JSON input without losing a decimal's source precision.
     /// Existing `serde_json::Value` inputs remain supported by `from_json_resource`.
     pub async fn from_json_str(
@@ -317,7 +344,10 @@ impl Collection {
 
     /// Get the number of items in the collection
     pub fn len(&self) -> usize {
-        self.values().len()
+        match &self.values {
+            CollectionStorage::Deferred(d) => d.len,
+            _ => self.values().len(),
+        }
     }
 
     /// Check if the collection is ordered
@@ -356,6 +386,7 @@ impl Collection {
             CollectionStorage::Empty => &[],
             CollectionStorage::One(value) => std::slice::from_ref(value),
             CollectionStorage::Many(values) => values,
+            CollectionStorage::Deferred(d) => d.values(),
         }
     }
 
@@ -369,6 +400,11 @@ impl Collection {
                 CollectionStorage::One(first) => {
                     CollectionStorage::Many(Arc::new(vec![Arc::unwrap_or_clone(first), value]))
                 }
+                CollectionStorage::Deferred(d) => {
+                    let mut values = d.into_vec();
+                    values.push(value);
+                    values.into()
+                }
                 CollectionStorage::Many(_) => unreachable!(),
             };
         }
@@ -378,6 +414,8 @@ impl Collection {
     /// allocating a temporary vector when another scope shares the input.
     pub(crate) fn append_to(self, target: &mut Vec<FhirPathValue>) {
         match self.values {
+            CollectionStorage::Deferred(d) if target.is_empty() => *target = d.into_vec(),
+            CollectionStorage::Deferred(d) => target.extend(d.into_vec()),
             CollectionStorage::Empty => {}
             CollectionStorage::One(value) => target.push(Arc::unwrap_or_clone(value)),
             CollectionStorage::Many(values) => match Arc::try_unwrap(values) {
@@ -391,6 +429,7 @@ impl Collection {
     /// Convert to vector
     pub fn into_vec(self) -> Vec<FhirPathValue> {
         match self.values {
+            CollectionStorage::Deferred(d) => d.into_vec(),
             CollectionStorage::Empty => Vec::new(),
             CollectionStorage::One(value) => vec![Arc::unwrap_or_clone(value)],
             CollectionStorage::Many(values) => Arc::unwrap_or_clone(values),
@@ -702,6 +741,13 @@ impl WrappedPrimitiveElement {
     }
 }
 
+static URL_FIRST: LazyLock<bool> = LazyLock::new(|| {
+    let mut keys = serde_json::Map::new();
+    keys.insert("url".into(), JsonValue::Null);
+    keys.insert("extension".into(), JsonValue::Null);
+    keys.keys().next().unwrap() == "url"
+});
+
 impl WrappedExtension {
     /// Create new extension
     pub fn new(url: String) -> Self {
@@ -743,12 +789,6 @@ impl WrappedExtension {
             }
         } else if payload.is_none() {
             // Respect the downstream serde_json map ordering feature.
-            static URL_FIRST: LazyLock<bool> = LazyLock::new(|| {
-                let mut keys = serde_json::Map::new();
-                keys.insert("url".into(), JsonValue::Null);
-                keys.insert("extension".into(), JsonValue::Null);
-                keys.keys().next().unwrap() == "url"
-            });
             let nested = (
                 EXTENSION.clone(),
                 FhirNode::Array(self.extensions.iter().map(Self::to_node).collect()),
@@ -1199,9 +1239,8 @@ impl FhirPathValue {
         self.wrapped_primitive_element()?.origin.as_ref()
     }
 
-    /// Record where this value was navigated from (see [`ValueOrigin`]).
-    pub fn set_origin(&mut self, origin: ValueOrigin) {
-        let element = match self {
+    fn primitive_slot_mut(&mut self) -> Option<&mut Option<WrappedPrimitiveElement>> {
+        Some(match self {
             Self::Boolean(_, _, element)
             | Self::Integer(_, _, element)
             | Self::Decimal(_, _, element)
@@ -1213,11 +1252,17 @@ impl FhirPathValue {
             Self::Quantity {
                 primitive_element, ..
             } => primitive_element,
-            _ => return,
-        };
-        element
-            .get_or_insert_with(WrappedPrimitiveElement::new)
-            .origin = Some(origin);
+            _ => return None,
+        })
+    }
+
+    /// Record where this value was navigated from (see [`ValueOrigin`]).
+    pub fn set_origin(&mut self, origin: ValueOrigin) {
+        if let Some(element) = self.primitive_slot_mut() {
+            element
+                .get_or_insert_with(WrappedPrimitiveElement::new)
+                .origin = Some(origin);
+        }
     }
 
     /// Check if this value has primitive extensions

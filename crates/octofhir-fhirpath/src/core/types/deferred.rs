@@ -1,0 +1,241 @@
+//! Keep primitive extensions in the input tree until a caller asks for owned
+//! values. The public primitive representation stays independent of the tree.
+use super::{FhirPathValue, WrappedExtension, WrappedPrimitiveElement};
+use crate::core::node::FhirNode;
+use std::sync::{Arc, Mutex, OnceLock};
+
+#[derive(Default)]
+pub struct PendingExtensions(Vec<(usize, Arc<[FhirNode]>)>);
+
+impl PendingExtensions {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Reserve only after seeing metadata on the first sibling. Sparse
+    /// projections with no extensions never allocate this buffer.
+    pub(crate) fn reserve_siblings(&mut self, additional: usize) {
+        if !self.0.is_empty() {
+            self.0.reserve_exact(additional.min(128));
+        }
+    }
+
+    /// Record the output position, which can differ from the JSON array
+    /// position when a null slot is skipped. Keep only the extension array.
+    pub(crate) fn record(&mut self, index: usize, node: &FhirNode) -> WrappedPrimitiveElement {
+        if let Some(FhirNode::Array(items)) = node.get("extension")
+            && !items.is_empty()
+        {
+            self.0.push((index, items.clone()));
+        }
+        WrappedPrimitiveElement::new()
+    }
+}
+
+struct Projection {
+    values: Vec<FhirPathValue>,
+    extensions: PendingExtensions,
+}
+
+impl Projection {
+    fn materialize(mut self) -> Vec<FhirPathValue> {
+        for (index, nodes) in self.extensions.0 {
+            if let Some(element) = self.values[index].primitive_slot_mut() {
+                element
+                    .get_or_insert_with(WrappedPrimitiveElement::new)
+                    .extensions = parse_extensions(&nodes);
+            }
+        }
+        self.values
+    }
+}
+
+pub(super) struct Deferred {
+    pub(super) len: usize,
+    // Move the original buffer into the shared, stable slice exactly once.
+    // The lock is never needed for reads after initialization.
+    pending: Mutex<Option<Projection>>,
+    ready: OnceLock<Vec<FhirPathValue>>,
+}
+
+impl Deferred {
+    pub(super) fn new(values: Vec<FhirPathValue>, extensions: PendingExtensions) -> Self {
+        Self {
+            len: values.len(),
+            pending: Mutex::new(Some(Projection { values, extensions })),
+            ready: OnceLock::new(),
+        }
+    }
+
+    pub(super) fn values(&self) -> &[FhirPathValue] {
+        self.ready.get_or_init(|| {
+            let projection = self.pending.lock().unwrap().take().unwrap();
+            projection.materialize()
+        })
+    }
+
+    pub(super) fn into_vec(self: Arc<Self>) -> Vec<FhirPathValue> {
+        match Arc::try_unwrap(self) {
+            Ok(inner) => inner
+                .ready
+                .into_inner()
+                .unwrap_or_else(|| inner.pending.into_inner().unwrap().unwrap().materialize()),
+            Err(shared) => shared.values().to_vec(),
+        }
+    }
+
+    /// Plain primitive projections can filter by URL without allocating a
+    /// WrappedExtension for every sibling. Mixed collections, origins and
+    /// already materialized inputs use the ordinary evaluator.
+    pub(super) fn extensions(&self, url: Option<&str>) -> Option<Vec<FhirPathValue>> {
+        let guard = self.pending.try_lock().ok()?;
+        let projection = guard.as_ref()?;
+        if !projection.values.iter().all(|v| {
+            matches!(
+                v,
+                FhirPathValue::Boolean(..)
+                    | FhirPathValue::String(..)
+                    | FhirPathValue::Integer(..)
+                    | FhirPathValue::Decimal(..)
+                    | FhirPathValue::Date(..)
+                    | FhirPathValue::DateTime(..)
+                    | FhirPathValue::Time(..)
+            ) && !v.has_primitive_extensions()
+                && v.origin().is_none()
+        }) {
+            return None;
+        }
+        let mut result = Vec::new();
+        for (_, nodes) in &projection.extensions.0 {
+            for node in nodes.iter().filter(|n| n.is_object()) {
+                if url.is_none_or(|url| url == extension_url(node)) {
+                    let node = if normalized(node) {
+                        node.clone()
+                    } else {
+                        parse_extension(node).to_node()
+                    };
+                    result.push(FhirPathValue::extension_resource(node));
+                }
+            }
+        }
+        Some(result)
+    }
+}
+
+fn extension_url(node: &FhirNode) -> &str {
+    node.get("url").and_then(FhirNode::as_str).unwrap_or("")
+}
+
+// Reuse an input node only when the wrapped representation would return
+// exactly these fields in this order. Complex payloads, source decimals,
+// extra fields and malformed extensions retain the usual conversion.
+fn normalized(node: &FhirNode) -> bool {
+    let Some(fields) = node.as_object() else {
+        return false;
+    };
+    let is_url =
+        |(key, value): &(Arc<str>, FhirNode)| key.as_ref() == "url" && value.as_str().is_some();
+    match fields {
+        [url] => is_url(url),
+        [url, (key, value)] if key.starts_with("value") && is_url(url) => matches!(
+            value,
+            FhirNode::Bool(_) | FhirNode::Str(_) | FhirNode::Number(_) | FhirNode::Null
+        ),
+        [a, b] => {
+            let (url, (key, value)) = if *super::URL_FIRST { (a, b) } else { (b, a) };
+            is_url(url)
+                && key.as_ref() == "extension"
+                && value
+                    .as_array()
+                    .is_some_and(|items| !items.is_empty() && items.iter().all(normalized))
+        }
+        _ => false,
+    }
+}
+
+pub fn parse_extensions(nodes: &[FhirNode]) -> Vec<WrappedExtension> {
+    let mut result = Vec::with_capacity(nodes.len());
+    result.extend(nodes.iter().filter(|n| n.is_object()).map(parse_extension));
+    result
+}
+
+fn parse_extension(node: &FhirNode) -> WrappedExtension {
+    let url = extension_url(node).to_owned();
+    let mut ext = if let Some((key, value)) = node.entries().find(|(k, _)| k.starts_with("value")) {
+        WrappedExtension::with_value(url, key.to_owned(), value.to_json())
+    } else {
+        WrappedExtension::new(url)
+    };
+    if let Some(nested) = node.get("extension").and_then(FhirNode::as_array) {
+        ext.extensions = nested.iter().map(parse_extension).collect();
+    }
+    ext
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::Collection;
+    use serde_json::json;
+
+    fn projected() -> Collection {
+        let meta = FhirNode::from_json(&json!({"extension":[
+            null,
+            {"url":"a","valueString":"first"},
+            {"url":"a","extension":[{"url":"child","valueBoolean":true}]},
+            {"url":"b","id":"ignored","valueCoding":{"code":"c"}}
+        ]}));
+        let mut pending = PendingExtensions::default();
+        pending.record(1, &meta);
+        Collection::deferred(
+            vec![FhirPathValue::boolean(false), FhirPathValue::boolean(true)],
+            pending,
+        )
+    }
+
+    #[test]
+    fn direct_lookup_matches_materialization_without_forcing_it() {
+        let values = projected();
+        assert_eq!(values.len(), 2);
+        assert!(
+            values
+                .projected_extensions(Some("missing"))
+                .unwrap()
+                .is_empty()
+        );
+        let matches = values.projected_extensions(Some("a")).unwrap();
+        assert_eq!(matches.len(), 2);
+        let all = values.projected_extensions(None).unwrap();
+        let ext = &values
+            .last()
+            .unwrap()
+            .wrapped_primitive_element()
+            .unwrap()
+            .extensions;
+        assert_eq!(ext.len(), 3);
+        for (value, wrapped) in all.iter().zip(ext) {
+            assert_eq!(value.to_json_value(), wrapped.to_json());
+        }
+        assert_eq!(all.len(), ext.len());
+        assert!(values.projected_extensions(None).is_none());
+        assert_eq!(values, Collection::from_values(projected().into_vec()));
+    }
+
+    #[test]
+    fn concurrent_readers_share_the_same_slice_and_push_detaches() {
+        let values = projected();
+        let mut copy = values.clone();
+        std::thread::scope(|scope| {
+            let reader = scope.spawn(|| values.values());
+            let other = copy.values();
+            assert!(std::ptr::eq(other, reader.join().unwrap()));
+        });
+        copy.push(FhirPathValue::integer(1));
+        assert_eq!(copy.len(), 3);
+        assert_eq!(values.len(), 2);
+        assert!(copy.get(1).unwrap().has_primitive_extensions());
+        let mut out = vec![FhirPathValue::integer(0)];
+        projected().append_to(&mut out);
+        assert!(out[2].has_primitive_extensions());
+    }
+}
