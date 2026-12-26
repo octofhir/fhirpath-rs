@@ -61,6 +61,16 @@ static BASE_ENV_VARIABLES: LazyLock<Arc<LockFreeHashMap<String, FhirPathValue>>>
         Arc::new(map)
     });
 
+/// Repeating siblings often project the same property from the same shared
+/// parent type. Keep one entry per prepared context to avoid hashing the full
+/// TypeInfo on each item. The engine cache remains authoritative on a miss.
+#[derive(Default)]
+struct LastNavigation {
+    parent: Option<Arc<TypeInfo>>,
+    property: String,
+    value: Option<Arc<TypeInfo>>,
+}
+
 /// Shared state that is identical across all child/nested contexts created
 /// from the same root. Consolidating these behind a single Arc reduces clone
 /// cost from ~12 Arc increments to ~5.
@@ -79,7 +89,7 @@ struct SharedContextState {
     element_type_cache: Arc<ElementTypeCache>,
     schema_generation: u64,
     schema_lookup_failed: AtomicBool,
-    cache_navigation_types: AtomicBool,
+    last_navigation: OnceLock<RwLock<LastNavigation>>,
     server_registry: Arc<LockFreeHashMap<String, Arc<dyn ServerProvider>>>,
     base_env_variables: Arc<LockFreeHashMap<String, FhirPathValue>>,
     /// Record where navigated values sit (for `pathname()`); off until an expression
@@ -432,7 +442,7 @@ impl EvaluationContext {
             element_type_cache,
             schema_generation,
             schema_lookup_failed: AtomicBool::new(false),
-            cache_navigation_types: AtomicBool::new(false),
+            last_navigation: OnceLock::new(),
             server_registry,
             base_env_variables: BASE_ENV_VARIABLES.clone(),
             track_paths: AtomicBool::new(false),
@@ -883,30 +893,40 @@ impl EvaluationContext {
     }
 
     pub(super) fn cache_prepared_navigation_types(&self) {
-        self.shared
-            .cache_navigation_types
-            .store(true, Ordering::Relaxed);
+        self.shared.last_navigation.get_or_init(Default::default);
     }
 
     pub(super) async fn navigation_element_type(
         &self,
         provider: &Arc<dyn ModelProvider + Send + Sync>,
-        parent_type: &TypeInfo,
+        parent_type: &Arc<TypeInfo>,
         property: &str,
     ) -> octofhir_fhir_model::Result<Option<Arc<TypeInfo>>> {
-        if self.shared.cache_navigation_types.load(Ordering::Relaxed)
+        if let Some(last) = self.shared.last_navigation.get()
             && Arc::ptr_eq(&self.shared.model_provider, provider)
         {
-            return self
-                .shared
-                .element_type_cache
-                .resolve_at(
-                    self.shared.schema_generation,
-                    provider.as_ref(),
-                    parent_type,
-                    property,
-                )
-                .await;
+            let cache = &self.shared.element_type_cache;
+            let generation = self.shared.schema_generation;
+            // Contention only costs a cache miss. Never hold a guard over I/O.
+            if let Some(hit) = last.try_read()
+                && hit
+                    .parent
+                    .as_ref()
+                    .is_some_and(|parent| Arc::ptr_eq(parent, parent_type))
+                && hit.property == property
+                && generation == cache.generation()
+            {
+                return Ok(hit.value.clone());
+            }
+            let value = cache
+                .resolve_at(generation, provider.as_ref(), parent_type, property)
+                .await?;
+            if let Some(mut slot) = last.try_write() {
+                slot.parent = Some(parent_type.clone());
+                property.clone_into(&mut slot.property);
+                slot.value = value.clone();
+            }
+            return Ok(value);
         }
         provider
             .get_element_type(parent_type, property)

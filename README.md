@@ -124,6 +124,18 @@ When expressions need FHIR type information, pass a schema-backed provider inste
 `EvaluationContext::new` arguments are the optional terminology, validation and trace
 providers.
 
+### Repeated queries on a stable model
+
+Use `engine.prepare_context(Arc::new(patient_json), None, &Default::default()).await`
+when several expressions share a JSON resource and a stable model. The engine
+reuses element types across prepared contexts, including lookups that returned
+no declared type. Failed lookups are retried. After replacing the provider’s
+schemas, call `engine.clear_element_type_cache()` and prepare fresh contexts.
+
+For a provider whose answers change between calls, use `EvaluationContext::new`
+as in the example above. Ordinary property navigation then queries the provider
+directly. See [cache invalidation](docs/EVALUATOR_PERFORMANCE.md#schema-cache-invalidation-follow-up-2026-09-10).
+
 ### Expression limits
 
 The parser enforces `ParserConfig::max_depth` in fast and analysis modes.

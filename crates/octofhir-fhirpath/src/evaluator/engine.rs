@@ -269,14 +269,20 @@ impl FhirPathEngine {
     /// Prepare typed input and variables. Repeated root conversions coalesce
     /// behind a cache with a 32 MiB estimated JSON-plus-tree budget. Cache
     /// entries own the input Arc, preventing mutation and address reuse.
+    /// Navigation shares successful element type lookups (including absence)
+    /// within a schema generation. After changing the model, call
+    /// [`Self::clear_element_type_cache`] and prepare a new context.
     pub async fn prepare_context(
         &self,
         context: Arc<JsonValue>,
         context_type: Option<&str>,
         variables: &JsonVariables,
     ) -> octofhir_fhir_model::Result<EvaluationContext> {
-        self.build_context_with_json_variables(context, context_type, variables)
-            .await
+        let context = self
+            .build_context_with_json_variables(context, context_type, variables)
+            .await?;
+        context.cache_prepared_navigation_types();
+        Ok(context)
     }
 
     /// Prepare one immutable resource for all node-level invariant groups.

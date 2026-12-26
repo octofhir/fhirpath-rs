@@ -1071,6 +1071,9 @@ impl Evaluator {
         // An undeclared scalar named after a FHIR primitive (e.g. id)
         // has the same fallback type across this projection.
         let mut primitive_fallback = None;
+        // Repeating siblings often share one declared type. Keep only the
+        // last normalized element type, local to this projection.
+        let mut flattened_type = None;
         // Navigate each item in the input collection
         for item in input.iter() {
             let start = result_values.len();
@@ -1204,15 +1207,18 @@ impl Evaluator {
                                 .await?;
                             result_values.push(wrapped);
                         } else {
-                            let flattened_values = self
-                                .navigate_property_with_flattening(
-                                    property_value,
-                                    &property_type_info,
-                                    json,
-                                    identifier,
-                                )
-                                .await?;
-                            result_values.extend(flattened_values);
+                            let element =
+                                Self::flattened_type(&property_type_info, &mut flattened_type);
+                            if let Some(items) = property_value.as_array() {
+                                result_values.reserve(items.len());
+                            }
+                            self.append_flattened(
+                                property_value,
+                                element,
+                                json,
+                                identifier,
+                                |value| result_values.push(value),
+                            )?;
                         }
                     } else if let Some(primitive) = json.primitive_sibling(identifier) {
                         // A primitive with only extensions (`_issued` and no `issued`) is
@@ -2071,6 +2077,29 @@ impl Evaluator {
         })
     }
 
+    fn flattened_type(
+        ty: &crate::core::model_provider::TypeInfo,
+        last: &mut Option<Arc<crate::core::model_provider::TypeInfo>>,
+    ) -> Arc<crate::core::model_provider::TypeInfo> {
+        let name = ty.name.as_deref().unwrap_or(&ty.type_name);
+        if let Some(prev) = last
+            && prev.type_name == name
+            && prev.namespace == ty.namespace
+            && prev.name == ty.name
+        {
+            return prev.clone();
+        }
+        let element = Arc::new(crate::core::model_provider::TypeInfo {
+            type_name: name.to_owned(),
+            singleton: Some(true),
+            namespace: ty.namespace.clone(),
+            name: ty.name.clone(),
+            is_empty: Some(false),
+        });
+        *last = Some(element.clone());
+        element
+    }
+
     /// Navigate property with array flattening (following FHIRPath semantics)
     async fn navigate_property_with_flattening(
         &self,
@@ -2079,26 +2108,26 @@ impl Evaluator {
         parent: &crate::core::node::FhirNode,
         property: &str,
     ) -> Result<Vec<FhirPathValue>> {
-        use crate::core::node::FhirNode;
-        let mut results = Vec::new();
+        let mut results =
+            Vec::with_capacity(property_value.as_array().map_or(1, |items| items.len()));
+        let element = Self::flattened_type(type_info, &mut None);
+        self.append_flattened(property_value, element, parent, property, |value| {
+            results.push(value)
+        })?;
+        Ok(results)
+    }
 
+    fn append_flattened(
+        &self,
+        property_value: &crate::core::node::FhirNode,
+        element_type_info: Arc<crate::core::model_provider::TypeInfo>,
+        parent: &crate::core::node::FhirNode,
+        property: &str,
+        mut push: impl FnMut(FhirPathValue),
+    ) -> Result<()> {
+        use crate::core::node::FhirNode;
         match property_value {
             FhirNode::Array(arr) => {
-                // Each array entry contributes one result on the common path.
-                results.reserve_exact(arr.len());
-                let element_type_info =
-                    std::sync::Arc::new(crate::core::model_provider::TypeInfo {
-                        type_name: type_info
-                            .name
-                            .as_deref()
-                            .unwrap_or(&type_info.type_name)
-                            .to_string(),
-                        singleton: Some(true), // Each element is singular
-                        namespace: type_info.namespace.clone(),
-                        name: type_info.name.clone(),
-                        is_empty: Some(false),
-                    });
-
                 // Repeating FHIR primitives use parallel JSON arrays. A null in
                 // the value array can still represent an element, and omitted
                 // suffixes on either side are implicitly padded with nulls.
@@ -2109,16 +2138,16 @@ impl Evaluator {
                     for index in 0..arr.len().max(metadata.len()) {
                         let meta = metadata.get(index).filter(|node| node.is_object());
                         if let Some(value) = arr.get(index).filter(|node| !node.is_null()) {
-                            results.push(self.wrap_primitive(value, &element_type_info, meta)?);
+                            push(self.wrap_primitive(value, &element_type_info, meta)?);
                         } else if let Some(meta) = meta {
-                            results.push(FhirPathValue::Resource(
+                            push(FhirPathValue::Resource(
                                 meta.clone(),
                                 element_type_info.clone(),
                                 None,
                             ));
                         }
                     }
-                    return Ok(results);
+                    return Ok(());
                 }
 
                 for element in arr.iter() {
@@ -2166,27 +2195,14 @@ impl Evaluator {
                             }
                         }
                     };
-                    results.push(fhir_value);
+                    push(fhir_value);
                 }
             }
             _ => {
-                let element_type_info =
-                    std::sync::Arc::new(crate::core::model_provider::TypeInfo {
-                        type_name: type_info
-                            .name
-                            .as_deref()
-                            .unwrap_or(&type_info.type_name)
-                            .to_string(),
-                        singleton: Some(true), // Each element is singular
-                        namespace: type_info.namespace.clone(),
-                        name: type_info.name.clone(),
-                        is_empty: Some(false),
-                    });
-
                 if property_value.is_object() && property_value.get("resourceType").is_some() {
                     // Bundle.entry.resource is statically Resource. Preserve its concrete
                     // type so subsequent navigation resolves against the correct schema.
-                    results.push(FhirPathValue::resource_from_node(property_value.clone()));
+                    push(FhirPathValue::resource_from_node(property_value.clone()));
                 } else if property_value.is_object() {
                     // Check if this is a Quantity type that should be converted to FhirPathValue::Quantity
                     if element_type_info.type_name == "Quantity"
@@ -2196,7 +2212,7 @@ impl Evaluator {
                         if let Some(quantity_value) =
                             FhirPathValue::quantity_from_node(property_value, &element_type_info)
                         {
-                            results.push(quantity_value);
+                            push(quantity_value);
                         } else {
                             // If quantity extraction fails, fall back to Resource
                             let fhir_value = FhirPathValue::Resource(
@@ -2204,7 +2220,7 @@ impl Evaluator {
                                 element_type_info.clone(),
                                 None,
                             );
-                            results.push(fhir_value);
+                            push(fhir_value);
                         }
                     } else {
                         // This is a complex FHIR type - create Resource with correct type info from model provider
@@ -2213,7 +2229,7 @@ impl Evaluator {
                             element_type_info.clone(),
                             None,
                         );
-                        results.push(fhir_value);
+                        push(fhir_value);
                     }
                 } else {
                     // Primitive values - check for temporal types first
@@ -2221,12 +2237,12 @@ impl Evaluator {
                         // Convert temporal values to proper FhirPathValue types
                         let temporal_value =
                             self.convert_temporal_value(property_value, &element_type_info)?;
-                        results.push(temporal_value);
+                        push(temporal_value);
                     } else {
                         // Use json conversion but wrap with correct type info
                         let base_value =
                             crate::core::value::utils::node_to_fhirpath_value(property_value);
-                        results.push(FhirPathValue::wrap_value(
+                        push(FhirPathValue::wrap_value(
                             base_value,
                             element_type_info.clone(),
                             None,
@@ -2236,7 +2252,7 @@ impl Evaluator {
             }
         }
 
-        Ok(results)
+        Ok(())
     }
 
     /// Convert JSON to FhirPathValue with specific type information
@@ -2324,11 +2340,11 @@ impl Evaluator {
 
         // Build wrapped primitive element with extensions if present
         let wrapped_primitive = primitive_element.map(|node| {
-            let pe_json = node.to_json();
+            use crate::core::node::FhirNode;
             // Parse primitive element JSON to extract extensions
             let mut wrapped = crate::core::WrappedPrimitiveElement::new();
-            if let Some(exts) = pe_json.get("extension").and_then(|e| e.as_array()) {
-                fn parse_extension(obj: &serde_json::Value) -> crate::core::WrappedExtension {
+            if let Some(exts) = node.get("extension").and_then(FhirNode::as_array) {
+                fn parse_extension(obj: &FhirNode) -> crate::core::WrappedExtension {
                     // Extract URL
                     let url = obj
                         .get("url")
@@ -2336,19 +2352,12 @@ impl Evaluator {
                         .unwrap_or("")
                         .to_string();
 
-                    // Find a value[x] property if present (capture both key and value)
-                    let mut value_field: Option<(String, serde_json::Value)> = None;
-                    if let Some(map) = obj.as_object() {
-                        for (k, v) in map.iter() {
-                            if k.starts_with("value") {
-                                value_field = Some((k.clone(), v.clone()));
-                                break;
-                            }
-                        }
-                    }
-
-                    let mut ext = if let Some((key, v)) = value_field {
-                        crate::core::WrappedExtension::with_value(url, key, v)
+                    // Only the value payload needs owned JSON. Walk URLs and
+                    // nested extension arrays directly on the shared tree.
+                    let mut ext = if let Some((key, v)) =
+                        obj.entries().find(|(k, _)| k.starts_with("value"))
+                    {
+                        crate::core::WrappedExtension::with_value(url, key.to_owned(), v.to_json())
                     } else {
                         crate::core::WrappedExtension::new(url)
                     };

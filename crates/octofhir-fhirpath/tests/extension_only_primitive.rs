@@ -88,3 +88,35 @@ async fn a_choice_with_only_extensions_is_there() {
         Some(true)
     );
 }
+
+#[tokio::test]
+async fn repeated_primitive_keeps_nested_extensions_and_value_payloads() {
+    let patient = FhirPathValue::resource(json!({
+        "resourceType": "Patient",
+        "name": [
+            {"given":["Ada","Augusta"], "_given":[null,{"extension":[
+                {"url":"outer","extension":[{"url":"inner","valueCoding":{"code":"abc"}}]}
+            ]}]},
+            {"given":["Jo"]}
+        ]
+    }));
+    let model = Arc::new(EmptyModelProvider);
+    let context =
+        EvaluationContext::new(Collection::single(patient), model.clone(), None, None, None);
+    let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model)
+        .await
+        .unwrap();
+    let names = engine.evaluate("name.given", &context).await.unwrap().value;
+    assert_eq!(names.len(), 3);
+    assert!(!names.get(0).unwrap().has_primitive_extensions());
+    let metadata = names.get(1).unwrap().wrapped_primitive_element().unwrap();
+    let outer = &metadata.extensions[0];
+    assert_eq!(outer.url, "outer");
+    assert_eq!(outer.extensions[0].url, "inner");
+    assert_eq!(
+        outer.extensions[0].value_key.as_deref(),
+        Some("valueCoding")
+    );
+    assert_eq!(outer.extensions[0].value, Some(json!({"code":"abc"})));
+    assert!(!names.get(2).unwrap().has_primitive_extensions());
+}

@@ -83,7 +83,6 @@ pub(super) async fn prepare(
     let context = engine
         .prepare_context(source.clone(), None, variables)
         .await?;
-    context.cache_prepared_navigation_types();
     if !matches!(
         context.input_collection().first(),
         Some(FhirPathValue::Resource(..))

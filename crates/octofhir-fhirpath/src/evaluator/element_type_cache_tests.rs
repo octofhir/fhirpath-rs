@@ -550,3 +550,112 @@ async fn stale_parent_metadata_cannot_seed_a_new_generation() {
     );
     assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn prepared_context_navigation_retries_failures_and_respects_schema_changes() {
+    let provider = Provider::new(3);
+    let engine = engine(provider.clone()).await;
+    let context = engine
+        .prepare_context(source(), None, &JsonVariables::new())
+        .await
+        .unwrap();
+    assert!(engine.evaluate("value", &context).await.is_err());
+    provider.mode.store(0, Ordering::SeqCst);
+    for _ in 0..2 {
+        let projected = engine.evaluate("value", &context).await.unwrap();
+        assert_eq!(
+            projected.value.first().unwrap().type_info().name.as_deref(),
+            Some("string")
+        );
+    }
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
+    provider.mode.store(1, Ordering::SeqCst);
+    engine.clear_element_type_cache();
+    assert!(engine.evaluate("value", &context).await.is_err());
+    let fresh = engine
+        .prepare_context(source(), None, &JsonVariables::new())
+        .await
+        .unwrap();
+    let projected = engine.evaluate("value", &fresh).await.unwrap();
+    assert_eq!(
+        projected.value.first().unwrap().type_info().name.as_deref(),
+        Some("uri")
+    );
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn ordinary_contexts_still_consult_dynamic_providers() {
+    let provider = Provider::new(0);
+    let engine = engine(provider.clone()).await;
+    let context = EvaluationContext::new(
+        Collection::single(FhirPathValue::resource((*source()).clone())),
+        provider.clone(),
+        None,
+        None,
+        None,
+    );
+    for (mode, name) in [(0, "string"), (1, "uri")] {
+        provider.mode.store(mode, Ordering::SeqCst);
+        let projected = engine.evaluate("value", &context).await.unwrap();
+        assert_eq!(
+            projected.value.first().unwrap().type_info().name.as_deref(),
+            Some(name)
+        );
+    }
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn prepared_last_lookup_distinguishes_properties_types_and_providers() {
+    let provider = Provider::new(2);
+    let engine = engine(provider.clone()).await;
+    let context = engine
+        .prepare_context(source(), None, &JsonVariables::new())
+        .await
+        .unwrap();
+    let model: Arc<dyn ModelProvider + Send + Sync> = provider.clone();
+    let parent = Arc::new(TypeInfo::new_complex("Patient"));
+    let other = Arc::new(TypeInfo::new_complex("Observation"));
+    for _ in 0..2 {
+        assert!(
+            context
+                .navigation_element_type(&model, &parent, "value")
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
+    provider.mode.store(0, Ordering::SeqCst);
+    assert!(
+        context
+            .navigation_element_type(&model, &parent, "other")
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        context
+            .navigation_element_type(&model, &other, "other")
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 3);
+    let foreign: Arc<dyn ModelProvider + Send + Sync> = Provider::new(2);
+    assert!(
+        context
+            .navigation_element_type(&foreign, &other, "other")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    engine.clear_element_type_cache();
+    assert!(
+        context
+            .navigation_element_type(&model, &other, "other")
+            .await
+            .is_err()
+    );
+}

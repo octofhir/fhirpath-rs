@@ -140,7 +140,10 @@ pub mod utils {
             FhirNode::Array(values) => {
                 FhirPathValue::collection(values.iter().map(node_to_fhirpath_value).collect())
             }
-            _ => json_to_fhirpath_value(node.to_json()),
+            FhirNode::Null => FhirPathValue::Empty,
+            FhirNode::Bool(value) => FhirPathValue::boolean(*value),
+            FhirNode::Str(text) => FhirPathValue::string(text.as_ref()),
+            FhirNode::Number(n) => number_value(n),
         }
     }
 
@@ -169,19 +172,21 @@ pub mod utils {
         ))
     }
 
+    fn number_value(n: &serde_json::Number) -> FhirPathValue {
+        if let Some(i) = n.as_i64() {
+            FhirPathValue::integer(i)
+        } else if let Some(decimal) = decimal_from_json_number(n) {
+            FhirPathValue::decimal(decimal)
+        } else {
+            FhirPathValue::string(n.to_string())
+        }
+    }
+
     /// Convert a JsonValue to a FhirPathValue
     pub fn json_to_fhirpath_value(json: JsonValue) -> FhirPathValue {
         match json {
             JsonValue::Bool(b) => FhirPathValue::boolean(b),
-            JsonValue::Number(n) => {
-                if let Some(i) = n.as_i64() {
-                    FhirPathValue::integer(i)
-                } else if let Some(decimal) = decimal_from_json_number(&n) {
-                    FhirPathValue::decimal(decimal)
-                } else {
-                    FhirPathValue::string(n.to_string())
-                }
-            }
+            JsonValue::Number(n) => number_value(&n),
             JsonValue::String(s) => FhirPathValue::string(s),
             JsonValue::Array(arr) => {
                 let values: Vec<FhirPathValue> =

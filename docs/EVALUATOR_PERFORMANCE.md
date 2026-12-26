@@ -198,6 +198,14 @@ HTTP logs were subsequently removed during the requested disk cleanup.
 
 ## Schema-cache invalidation follow-up (2026-09-10)
 
+Property navigation on contexts created by `prepare_context` first checks the
+last lookup shared by that context and its child scopes. A hit requires the same
+provider, schema generation, parent type allocation and property. The single
+slot uses a nonblocking read or write. On contention or a different parent
+allocation the engine falls back to the shared cache keyed by the full type
+and property. The slot retains at most one parent and one result per prepared
+context. Ordinary contexts keep dynamic provider lookup behavior.
+
 The engine's shared element-type entries carry a schema generation. Warm hits
 remain lock-free: an atomic generation load and a Papaya lookup. A short
 publication read lock covers only the post-I/O generation check and insertion;
