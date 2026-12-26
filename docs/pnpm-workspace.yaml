@@ -8,3 +8,8 @@ allowBuilds:
 # svgo 4 and css-select 6 still request css-what 7. Remove once both accept 8.1.
 overrides:
   'css-what@<8.1.0': 8.1.0
+  # css-select and the Astro language server still resolve older releases.
+  'domutils@<4.1.0': 4.1.0
+  'semver@>=7.0.0 <7.8.6': 7.8.6
+  # Align the renderer supplied by Starlight with the peer required by MDX.
+  '@astrojs/starlight>@astrojs/markdown-satteri': 0.5.1

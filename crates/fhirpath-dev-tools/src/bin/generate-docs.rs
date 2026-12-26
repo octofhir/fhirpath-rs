@@ -28,7 +28,6 @@ fn main() -> Result<()> {
     fs::create_dir_all(&errors_dir).context("create errors dir")?;
 
     generate_errors_docs(&errors_dir)?;
-    generate_section_indexes(&args.out_dir)?;
     println!("📚 Error docs generation complete.");
 
     println!("✅ Documentation generated at {}", args.out_dir.display());
@@ -71,7 +70,10 @@ fn generate_errors_docs(dir: &Path) -> Result<()> {
             mdx.push('\n');
         }
 
-        fs::write(&path, mdx).with_context(|| format!("write {}", path.display()))?;
+        // Preserve the hand-written parser depth, collection and string limit guides.
+        if !matches!(code, 1 | 64 | 65) || !path.exists() {
+            fs::write(&path, mdx).with_context(|| format!("write {}", path.display()))?;
+        }
 
         let cat = format_error_category(&ec.category()).to_string();
         grouped.entry(cat).or_default().push(file);
@@ -90,7 +92,7 @@ fn generate_errors_docs(dir: &Path) -> Result<()> {
             files.sort();
             for f in files {
                 let name = f.trim_end_matches(".mdx");
-                index.push_str(&format!("- [{}](/errors/{})\n", name, name));
+                index.push_str(&format!("- [{name}](./{}/)\n", name.to_ascii_lowercase()));
             }
             index.push('\n');
             printed.insert(cat.to_string());
@@ -108,23 +110,12 @@ fn generate_errors_docs(dir: &Path) -> Result<()> {
         files.sort();
         for f in files {
             let name = f.trim_end_matches(".mdx");
-            index.push_str(&format!("- [{}](/errors/{})\n", name, name));
+            index.push_str(&format!("- [{name}](./{}/)\n", name.to_ascii_lowercase()));
         }
         index.push('\n');
     }
     fs::write(dir.join("index.mdx"), index).context("write errors index")?;
 
-    Ok(())
-}
-
-fn generate_section_indexes(root: &Path) -> Result<()> {
-    // Root index page
-    let mut mdx = String::new();
-    mdx.push_str("---\ntitle: Introduction\n---\n\n");
-    mdx.push_str("# FHIRPath-rs Documentation\n\n");
-    mdx.push_str("- [Error Codes](/errors/)\n");
-    fs::create_dir_all(root).context("create docs root")?;
-    fs::write(root.join("index.mdx"), mdx).context("write root index")?;
     Ok(())
 }
 

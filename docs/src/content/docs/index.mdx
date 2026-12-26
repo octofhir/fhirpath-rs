@@ -1,7 +1,56 @@
 ---
-title: Introduction
+title: Evaluate your first FHIRPath expression
+description: Filter a Patient’s names, read the resulting collection and choose a Rust or command-line integration.
 ---
 
-# FHIRPath-rs Documentation
+FHIRPath lets you select values from a FHIR resource without spelling out every
+array index. For example, a Patient may have several names. To read the given
+names from the official one, filter by use before selecting the given names.
 
-- [Error Codes](/errors/)
+```json
+{
+  "resourceType": "Patient",
+  "name": [
+    { "use": "usual", "given": ["Ada"] },
+    { "use": "official", "given": ["Augusta", "Ada"] }
+  ]
+}
+```
+
+```fhirpath
+name.where(use = 'official').given
+```
+
+The result is the collection `["Augusta", "Ada"]`. Append `.first()` to select
+only `"Augusta"`. If the Patient has no official name, the expression returns
+an empty collection.
+
+## Run locally
+
+Install the OctoFHIR CLI with Homebrew on macOS or Linux. Save the example as
+`patient.json` and run the query offline.
+
+```sh
+brew install octofhir/tap/octofhir
+octofhir --offline path "name.where(use = 'official').given" patient.json
+```
+
+## Embed in Rust
+
+```sh
+cargo add octofhir-fhirpath
+```
+
+Follow the [Rust example](https://github.com/octofhir/fhirpath-rs#library) to
+create an engine and evaluate an expression. Reuse the engine across resources.
+Choose a model provider for your FHIR version when you need schema-aware
+navigation. The [API reference](https://docs.rs/octofhir-fhirpath/) describes
+evaluation contexts and providers.
+
+## Explore the reference
+
+- [Filter with where](./functions/where/) and [project with select](./functions/select/).
+- [Browse functions](./functions/) or [look up an error code](./errors/).
+- [Preserve decimal precision](./json-precision/) when parsing JSON.
+- [Set collection limits](./errors/fp0064/) and [string limits](./errors/fp0065/).
+- Review [document extensions](./document-functions/) and [conformance differences](./conformance-differences/).
