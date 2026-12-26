@@ -64,11 +64,28 @@ enum CollectionStorage {
     Many(Arc<Vec<FhirPathValue>>),
 }
 
+impl CollectionStorage {
+    fn one(value: FhirPathValue) -> Self {
+        // Only plain System.Boolean values are interchangeable. A typed
+        // primitive can carry a FHIR type, origin or extensions of its own.
+        if let FhirPathValue::Boolean(flag, ty, None) = &value
+            && Arc::ptr_eq(ty, &BOOLEAN_TYPE)
+        {
+            static TRUE: LazyLock<Arc<FhirPathValue>> =
+                LazyLock::new(|| Arc::new(FhirPathValue::boolean(true)));
+            static FALSE: LazyLock<Arc<FhirPathValue>> =
+                LazyLock::new(|| Arc::new(FhirPathValue::boolean(false)));
+            return Self::One(if *flag { TRUE.clone() } else { FALSE.clone() });
+        }
+        Self::One(Arc::new(value))
+    }
+}
+
 impl From<Vec<FhirPathValue>> for CollectionStorage {
     fn from(mut values: Vec<FhirPathValue>) -> Self {
         match values.len() {
             0 => Self::Empty,
-            1 => Self::One(Arc::new(values.pop().unwrap())),
+            1 => Self::one(values.pop().unwrap()),
             _ => Self::Many(Arc::new(values)),
         }
     }
@@ -130,7 +147,7 @@ impl Collection {
     /// Create a collection with a single value (ordered by default)
     pub fn single(value: FhirPathValue) -> Self {
         Self {
-            values: CollectionStorage::One(Arc::new(value)),
+            values: CollectionStorage::one(value),
             is_ordered: true,
             mixed: false,
         }
@@ -338,7 +355,7 @@ impl Collection {
             Arc::make_mut(values).push(value);
         } else {
             self.values = match std::mem::take(&mut self.values) {
-                CollectionStorage::Empty => CollectionStorage::One(Arc::new(value)),
+                CollectionStorage::Empty => CollectionStorage::one(value),
                 CollectionStorage::One(first) => {
                     CollectionStorage::Many(Arc::new(vec![Arc::unwrap_or_clone(first), value]))
                 }
@@ -447,6 +464,37 @@ impl fmt::Debug for Collection {
 #[cfg(test)]
 mod collection_storage_tests {
     use super::*;
+
+    #[test]
+    fn boolean_singletons_share_only_unannotated_system_values() {
+        for flag in [true, false] {
+            let plain = Collection::single(FhirPathValue::boolean(flag));
+            let mut other = Collection::from_values(vec![FhirPathValue::boolean(flag)]);
+            assert!(std::ptr::eq(plain.first().unwrap(), other.first().unwrap()));
+            other.reset_single(FhirPathValue::boolean(!flag));
+            assert_eq!(plain.to_json_value(), serde_json::json!(flag));
+            assert_eq!(other.to_json_value(), serde_json::json!(!flag));
+
+            let mut element = WrappedPrimitiveElement::new();
+            element.id = Some("retained".into());
+            let annotated = Collection::single(FhirPathValue::Boolean(
+                flag,
+                BOOLEAN_TYPE.clone(),
+                Some(element.clone()),
+            ));
+            assert_eq!(
+                annotated.first().unwrap().wrapped_primitive_element(),
+                Some(&element)
+            );
+            let mut custom = (**BOOLEAN_TYPE).clone();
+            custom.namespace = Some("FHIR".into());
+            let typed = Collection::single(FhirPathValue::Boolean(flag, Arc::new(custom), None));
+            assert_eq!(
+                typed.first().unwrap().type_info().namespace.as_deref(),
+                Some("FHIR")
+            );
+        }
+    }
 
     #[test]
     fn empty_constructors_preserve_flags_and_serialization() {

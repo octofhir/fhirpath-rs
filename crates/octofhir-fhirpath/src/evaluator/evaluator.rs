@@ -1019,6 +1019,31 @@ impl Evaluator {
         }
     }
 
+    /// Only called for the finite set of primitive names accepted by
+    /// is_primitive_type. Never intern arbitrary user keys or provider types.
+    fn primitive_fallback_type(name: &str) -> Arc<crate::core::model_provider::TypeInfo> {
+        use crate::core::model_provider::TypeInfo;
+        use std::sync::LazyLock;
+        static TYPES: LazyLock<papaya::HashMap<String, Arc<TypeInfo>>> =
+            LazyLock::new(papaya::HashMap::new);
+        debug_assert!(crate::typing::is_primitive_type(name));
+        let types = TYPES.pin();
+        if let Some(ty) = types.get(name) {
+            return ty.clone();
+        }
+        types
+            .get_or_insert_with(name.to_owned(), || {
+                Arc::new(TypeInfo {
+                    type_name: name.to_owned(),
+                    singleton: Some(true),
+                    namespace: Some("FHIR".into()),
+                    name: Some(name.to_owned()),
+                    is_empty: Some(false),
+                })
+            })
+            .clone()
+    }
+
     pub(super) async fn evaluate_path(
         &self,
         identifier: &str,
@@ -1134,15 +1159,8 @@ impl Evaluator {
                     {
                         let mut value = crate::core::value::utils::node_to_fhirpath_value(raw);
                         if crate::typing::is_primitive_type(identifier) {
-                            let ty = primitive_fallback.get_or_insert_with(|| {
-                                Arc::new(crate::core::model_provider::TypeInfo {
-                                    type_name: identifier.to_owned(),
-                                    singleton: Some(true),
-                                    namespace: Some("FHIR".to_owned()),
-                                    name: Some(identifier.to_owned()),
-                                    is_empty: Some(false),
-                                })
-                            });
+                            let ty = primitive_fallback
+                                .get_or_insert_with(|| Self::primitive_fallback_type(identifier));
                             value = FhirPathValue::wrap_value(value, ty.clone(), None);
                         }
                         result_values.push(value);
@@ -2066,6 +2084,8 @@ impl Evaluator {
 
         match property_value {
             FhirNode::Array(arr) => {
+                // Each array entry contributes one result on the common path.
+                results.reserve_exact(arr.len());
                 let element_type_info =
                     std::sync::Arc::new(crate::core::model_provider::TypeInfo {
                         type_name: type_info
