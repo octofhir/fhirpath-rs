@@ -35,7 +35,7 @@ pub(super) struct Program {
     nodes: Box<[Node]>,
     addresses: HashMap<usize, Id>,
     /// The expression calls `pathname()`, so navigation must record value origins
-    uses_pathname: bool,
+    pub(super) uses_pathname: bool,
 }
 
 /// Whether `node` calls `pathname()` anywhere (iterative: ASTs can be very deep).

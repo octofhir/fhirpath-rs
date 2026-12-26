@@ -13,6 +13,7 @@ pub struct CompiledPlan {
     pub(super) ast: Arc<ExpressionNode>,
     pub(super) owner: Arc<()>,
     instructions: Box<[Instruction]>,
+    uses_pathname: bool,
 }
 
 enum Instruction {
@@ -31,10 +32,22 @@ enum Instruction {
 impl CompiledPlan {
     pub(super) fn new(ast: Arc<ExpressionNode>, evaluator: &Evaluator, owner: Arc<()>) -> Self {
         let mut instructions = Vec::new();
-        lower(&ast, evaluator, &mut instructions, 0, &ast, &mut None);
+        let mut program = None;
+        lower(&ast, evaluator, &mut instructions, 0, &ast, &mut program);
+        // A general program covers the entire AST. Fully lowered plans only
+        // contain direct calls with literal arguments.
+        let uses_pathname = program.as_ref().map_or_else(
+            || {
+                instructions.iter().any(
+                    |op| matches!(op, Instruction::Call(f, _) if f.metadata().name == "pathname"),
+                )
+            },
+            |program| program.uses_pathname,
+        );
         Self {
             ast,
             owner,
+            uses_pathname,
             instructions: instructions.into_boxed_slice(),
         }
     }
@@ -49,6 +62,10 @@ impl CompiledPlan {
         evaluator: &Evaluator,
         context: &EvaluationContext,
     ) -> Result<EvaluationResult> {
+        // Capture provenance before the first property projection.
+        if self.uses_pathname {
+            context.enable_path_tracking();
+        }
         let limit = context.value_limits();
         limit.check_values(context.input_collection())?;
         let mut stack: smallvec::SmallVec<[Collection; 4]> = smallvec::SmallVec::new();
