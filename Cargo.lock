@@ -2732,9 +2732,9 @@ dependencies = [
 
 [[package]]
 name = "octofhir-fhirschema"
-version = "0.4.2"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2891ce7ec9c50f5947e836d91a7c60cb4c089b9d95fd04637242d94ea62a1db9"
+checksum = "7f9a7fb880857325b84b8b58570b872581014ac8e11060902696263b9ff7700c"
 dependencies = [
  "async-recursion",
  "async-trait",
@@ -2753,9 +2753,9 @@ dependencies = [
 
 [[package]]
 name = "octofhir-ucum"
-version = "0.9.3"
+version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d78334a1da0ac53c35b3d833588c52adf8f8ff16e25dff734a2c476db93280c1"
+checksum = "339b7805020d5081faa67dee3044b13360624e8253d59cc72b50d47461a024ea"
 dependencies = [
  "hashbrown 0.17.1",
  "libm",
