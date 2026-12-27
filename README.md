@@ -71,11 +71,13 @@ Known official snapshot differences and cast compatibility are [documented separ
 
 ### Library
 
-Add to your `Cargo.toml`:
+The quick start uses these dependencies in `Cargo.toml`.
 
 ```toml
 [dependencies]
-octofhir-fhirpath = "0.5"
+octofhir-fhirpath = "0.5.16"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
 ### CLI
@@ -86,9 +88,9 @@ cargo install --git https://github.com/octofhir/fhirpath-rs fhirpath-cli
 
 ## Quick Start
 
-The engine takes an explicit function registry and model provider; the evaluation
-context wraps the input collection. `EmptyModelProvider` evaluates without FHIR type
-information:
+Save this example as `src/main.rs` and run `cargo run`. It selects the two given names
+from the official name. `EmptyModelProvider` lets you query JSON without loading
+FHIR definitions.
 
 ```rust
 use std::sync::Arc;
@@ -99,7 +101,7 @@ use octofhir_fhirpath::{
 };
 use serde_json::json;
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> octofhir_fhirpath::Result<()> {
     let model = Arc::new(EmptyModelProvider);
     let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model.clone()).await?;
@@ -115,7 +117,9 @@ async fn main() -> octofhir_fhirpath::Result<()> {
     let result = engine
         .evaluate("name.where(use = 'official').given", &context)
         .await?;
-    println!("{:?}", result.value);
+    let names = result.value.to_json_value();
+    assert_eq!(names, json!(["Alice", "A."]));
+    println!("{names}");
     Ok(())
 }
 ```
@@ -124,6 +128,38 @@ When expressions need FHIR type information, pass a schema-backed provider inste
 [octofhir-fhirschema](https://crates.io/crates/octofhir-fhirschema). The remaining
 `EvaluationContext::new` arguments are the optional terminology, validation and trace
 providers.
+
+### Evaluate a typed field
+
+A JSON string alone cannot tell the engine whether a field is a date or plain text.
+Pass the declared FHIR type when evaluating a field outside its parent resource.
+Here the same context supports a type check and a date comparison.
+
+```rust
+use std::sync::Arc;
+
+use octofhir_fhirpath::{EmptyModelProvider, FhirPathEngine, create_function_registry};
+use serde_json::json;
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let engine = FhirPathEngine::new(
+        Arc::new(create_function_registry()),
+        Arc::new(EmptyModelProvider),
+    )
+    .await?;
+    let birth_date = Arc::new(json!("2000-01-02"));
+    let context = engine
+        .prepare_context(birth_date, Some("date"), &Default::default())
+        .await?;
+
+    for expression in ["$this is date", "$this < @2001-01-01"] {
+        let result = engine.evaluate(expression, &context).await?;
+        assert_eq!(result.value.to_json_value(), json!(true));
+    }
+    Ok(())
+}
+```
 
 ### Repeated queries on a stable model
 
