@@ -1,3 +1,16 @@
+## [0.5.17](https://github.com/octofhir/fhirpath-rs/compare/v0.5.16...v0.5.17) (2026-12-27)
+
+- Reuse writable FHIRPath scopes across invariants while isolating retained contexts ([4b69f31](https://github.com/octofhir/fhirpath-rs/commit/4b69f31beecb55d21013d7666e6cb255f62df161))
+- Use FHIRSchema 0.4.3 in the CLI and UCUM 0.9.5 in FHIRPath ([5b27cbb](https://github.com/octofhir/fhirpath-rs/commit/5b27cbb4c4990a435f4be57b588283ec5dfa14d2))
+- Share singleton roots and unchanged host bindings across prepared constraints ([08a4efc](https://github.com/octofhir/fhirpath-rs/commit/08a4efc97b783e283bc0beeb399c0b27127741b3))
+- Flatten deferred FHIRPath projections directly into selection results ([6f182d6](https://github.com/octofhir/fhirpath-rs/commit/6f182d6db3e7efdb2d2104a7c35dff2656f6375e))
+- Share singleton payloads for first, last and positional selection ([e7580c9](https://github.com/octofhir/fhirpath-rs/commit/e7580c92c8f2ef4a6d588cf908811e1822e685b6))
+- Share validation focus across isolated constraint scopes and document session reuse ([bb431d4](https://github.com/octofhir/fhirpath-rs/commit/bb431d437e042ab094b6fd5f22584d57cd54b1b8))
+- Build typed validation session inputs directly from immutable nodes ([6c188d7](https://github.com/octofhir/fhirpath-rs/commit/6c188d75bef430c28c650af26e91a84f9af3bf34))
+- Make the FHIRPath quick start runnable and show typed date evaluation ([d06ca7a](https://github.com/octofhir/fhirpath-rs/commit/d06ca7a73e01db010a1751d1f4aee3cc32abbaab))
+- Reuse FHIR input type metadata and borrow prepared scalars during validation ([88b06ec](https://github.com/octofhir/fhirpath-rs/commit/88b06ec93b03b46b4dd8e03a38d5acd9a5e04a11))
+- Reuse evaluation contexts and primitive metadata, enforce singleton contains operands ([20592b2](https://github.com/octofhir/fhirpath-rs/commit/20592b2ea79597e6d76eb3ff4c3240928c429d77))
+
 ## [0.5.16](https://github.com/octofhir/fhirpath-rs/compare/v0.5.15...v0.5.16) (2026-12-26)
 
 - fix: preserve pathname in metadata-aware evaluation and CLI output [skip pages] ([ae1b32d](https://github.com/octofhir/fhirpath-rs/commit/ae1b32da100b6a844ee9e8dae4a5f10f45a77b6e))
