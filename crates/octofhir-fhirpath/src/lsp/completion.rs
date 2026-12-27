@@ -1,6 +1,7 @@
 //! Completion provider for FHIRPath expressions
 
 use crate::core::ModelProvider;
+use crate::core::model_provider::TypeInfo;
 use crate::evaluator::FunctionRegistry;
 use crate::lsp::LspContext;
 use lsp_types::{
@@ -151,31 +152,23 @@ impl CompletionContext {
             return (None, Vec::new());
         }
 
-        // Split by '.' to get segments
-        let segments: Vec<&str> = chain_text.split('.').collect();
-
-        if segments.is_empty() {
-            return (None, Vec::new());
-        }
-
-        // First segment is the base type (if it starts with uppercase)
-        let first = segments[0].trim();
-        let base_type =
-            if !first.is_empty() && first.chars().next().is_some_and(|c| c.is_uppercase()) {
-                Some(first.to_string())
-            } else {
-                None
-            };
-
-        // Remaining segments are the property chain
-        // Skip the last segment if it's empty (means we're completing after a dot)
-        // or if it's a partial token being typed
-        let properties: Vec<String> = segments[1..]
-            .iter()
+        let mut segments = chain_text.split('.').map(str::trim).peekable();
+        let first = segments.peek().copied().unwrap_or_default();
+        let base_type = if first.chars().next().is_some_and(char::is_uppercase) {
+            segments.next();
+            Some(first.to_owned())
+        } else {
+            // A bare field is relative to the editor context. Explicit focus
+            // markers select that context and are not property names.
+            if first.starts_with(['%', '$']) {
+                segments.next();
+            }
+            None
+        };
+        let properties = segments
             .filter(|s| !s.is_empty())
-            .map(|s| s.trim().to_string())
+            .map(str::to_owned)
             .collect();
-
         (base_type, properties)
     }
 
@@ -217,6 +210,20 @@ impl CompletionContext {
 pub struct CompletionProvider {
     model_provider: Arc<dyn ModelProvider + Send + Sync>,
     function_registry: Arc<FunctionRegistry>,
+}
+
+// Inline backbones have qualified names but map to Any. Passing each
+// TypeInfo directly also avoids a provider lookup for every intermediate type.
+pub(super) async fn resolve_chain(
+    provider: &dyn ModelProvider,
+    start: &str,
+    properties: &[String],
+) -> Option<TypeInfo> {
+    let mut current = provider.get_type(start).await.ok()??;
+    for property in properties {
+        current = provider.get_element_type(&current, property).await.ok()??;
+    }
+    Some(current)
 }
 
 impl CompletionProvider {
@@ -306,21 +313,18 @@ impl CompletionProvider {
         // Convert ElementInfo to CompletionItem with sortText for priority
         elements
             .into_iter()
-            .map(|element| {
-                CompletionItem {
-                    label: element.name.clone(),
-                    kind: Some(CompletionItemKind::PROPERTY),
-                    detail: Some(element.element_type.clone()),
-                    documentation: element.documentation.map(|doc| {
-                        Documentation::MarkupContent(MarkupContent {
-                            kind: MarkupKind::Markdown,
-                            value: doc,
-                        })
-                    }),
-                    // Properties get "0_" prefix for highest priority
-                    sort_text: Some(format!("0_{}", element.name)),
-                    ..Default::default()
-                }
+            .map(|element| CompletionItem {
+                sort_text: Some(format!("0_{}", element.name)),
+                label: element.name,
+                kind: Some(CompletionItemKind::PROPERTY),
+                detail: Some(element.element_type),
+                documentation: element.documentation.map(|doc| {
+                    Documentation::MarkupContent(MarkupContent {
+                        kind: MarkupKind::Markdown,
+                        value: doc,
+                    })
+                }),
+                ..Default::default()
             })
             .collect()
     }
@@ -358,34 +362,13 @@ impl CompletionProvider {
             return Some(start_type);
         }
 
-        // Traverse the property chain to resolve the final type
-        let mut current_type = start_type;
-
-        for property in properties_to_traverse {
-            // Get the type info for the current type
-            let type_info = match self.model_provider.get_type(&current_type).await {
-                Ok(Some(info)) => info,
-                Ok(None) | Err(_) => return None,
-            };
-
-            // Get the element type for this property
-            match self
-                .model_provider
-                .get_element_type(&type_info, property)
-                .await
-            {
-                Ok(Some(element_type)) => {
-                    // Update current type to the element's type
-                    current_type = element_type.type_name;
-                }
-                Ok(None) | Err(_) => {
-                    // Property not found, can't continue chain resolution
-                    return None;
-                }
-            }
-        }
-
-        Some(current_type)
+        let current = resolve_chain(
+            self.model_provider.as_ref(),
+            &start_type,
+            properties_to_traverse,
+        )
+        .await?;
+        Some(current.name.unwrap_or(current.type_name))
     }
 
     /// Generate function completions from registry with sort priority prefix
@@ -593,6 +576,19 @@ mod tests {
     fn test_partial_token() {
         let ctx = CompletionContext::analyze("Patient.na", 10, None);
         assert_eq!(ctx.partial_token, Some("na".to_string()));
+    }
+
+    #[test]
+    fn relative_chains_keep_the_first_field() {
+        for chain in [
+            "item.answer.",
+            "$this.item.answer.",
+            "%resource.item.answer.",
+        ] {
+            let (base, props) = CompletionContext::extract_property_chain(chain, chain.len());
+            assert!(base.is_none());
+            assert_eq!(props, ["item", "answer"]);
+        }
     }
 
     #[test]

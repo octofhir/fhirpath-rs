@@ -3,7 +3,7 @@
 use crate::core::ModelProvider;
 use crate::evaluator::FunctionRegistry;
 use crate::lsp::LspContext;
-use crate::lsp::completion::CompletionContext;
+use crate::lsp::completion::{CompletionContext, resolve_chain};
 
 use lsp_types::{Hover, HoverContents, MarkupContent, MarkupKind};
 use std::sync::Arc;
@@ -193,20 +193,9 @@ impl HoverProvider {
 
         let start_type = lsp_context.resource_type.as_ref().cloned().or(base_type)?;
 
-        // Traverse the property chain to find the parent type
-        let mut current_type = start_type.clone();
-        for prop in &properties {
-            let type_info = self.model_provider.get_type(&current_type).await.ok()??;
-            let element_type = self
-                .model_provider
-                .get_element_type(&type_info, prop)
-                .await
-                .ok()??;
-            current_type = element_type.type_name;
-        }
-
-        // Now look up the token on the current type
-        let type_info = self.model_provider.get_type(&current_type).await.ok()??;
+        let type_info =
+            resolve_chain(self.model_provider.as_ref(), &start_type, &properties).await?;
+        let current_type = type_info.name.as_deref().unwrap_or(&type_info.type_name);
         let element_type = self
             .model_provider
             .get_element_type(&type_info, token)
@@ -214,7 +203,7 @@ impl HoverProvider {
             .ok()??;
 
         // Get element details for documentation
-        let elements = self.model_provider.get_elements(&current_type).await.ok()?;
+        let elements = self.model_provider.get_elements(current_type).await.ok()?;
         let element_info = elements.iter().find(|e| e.name == token);
 
         let mut value = format!("**{}.{}**", current_type, token);

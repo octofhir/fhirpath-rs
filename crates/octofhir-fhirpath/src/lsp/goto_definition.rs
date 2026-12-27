@@ -4,7 +4,7 @@
 
 use crate::core::ModelProvider;
 use crate::lsp::LspContext;
-use crate::lsp::completion::CompletionContext;
+use crate::lsp::completion::{CompletionContext, resolve_chain};
 
 use lsp_types::{GotoDefinitionResponse, Location, Position, Range, Url};
 use std::sync::Arc;
@@ -43,27 +43,19 @@ impl GotoDefinitionProvider {
 
         let start_type = lsp_context.resource_type.as_ref().cloned().or(base_type)?;
 
-        // Traverse the property chain to find the parent type
-        let mut current_type = start_type;
-        for prop in &properties {
-            let type_info = self.model_provider.get_type(&current_type).await.ok()??;
-            let element_type = self
-                .model_provider
-                .get_element_type(&type_info, prop)
-                .await
-                .ok()??;
-            current_type = element_type.type_name;
-        }
-
+        let type_info =
+            resolve_chain(self.model_provider.as_ref(), &start_type, &properties).await?;
+        let current_type = type_info.name.as_deref().unwrap_or(&type_info.type_name);
         // Look up the token on the current type to get element info
-        let elements = self.model_provider.get_elements(&current_type).await.ok()?;
+        let elements = self.model_provider.get_elements(current_type).await.ok()?;
         // Verify the element exists on this type
         elements.iter().find(|e| e.name == token)?;
 
         // Build a FHIR specification URL for the element
+        let root = current_type.split('.').next().unwrap_or(current_type);
         let fhir_url = format!(
             "http://hl7.org/fhir/StructureDefinition/{}/#{}.{}",
-            current_type, current_type, token
+            root, current_type, token
         );
 
         // Return as a link (URI-based location)

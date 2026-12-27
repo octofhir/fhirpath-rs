@@ -75,6 +75,16 @@ with error_log.open("wb") as errors:
         result = receive(lambda m: m.get("id") == 4)["result"]
         items = result.get("items", []) if isinstance(result, dict) else result
         assert any(item["label"] == "given" for item in items), items
+        # With Patient selected, the first relative segment is a field.
+        send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 3},
+             "contentChanges": [{"text": "name."}]})
+        receive(lambda m: m.get("method") == "textDocument/publishDiagnostics")
+        send("textDocument/completion", {"textDocument": {"uri": uri},
+             "position": {"line": 0, "character": 5},
+             "context": {"triggerKind": 2, "triggerCharacter": "."}}, 5)
+        result = receive(lambda m: m.get("id") == 5)["result"]
+        items = result.get("items", []) if isinstance(result, dict) else result
+        assert any(item["label"] == "given" for item in items), items
         send("fhirpath/clearContext")
         send("textDocument/didClose", {"textDocument": {"uri": uri}})
         send("shutdown", request_id=3)
