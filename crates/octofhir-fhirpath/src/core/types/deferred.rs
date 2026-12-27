@@ -119,18 +119,30 @@ struct Projection {
 
 impl Projection {
     fn materialize(self) -> Vec<FhirPathValue> {
-        let mut values = match self.values {
-            Values::Owned(values) => values,
-            Values::Strings(strings) => strings.into_values().collect(),
-        };
+        let mut values = Vec::new();
+        self.append_to(&mut values);
+        values
+    }
+
+    fn append_to(self, target: &mut Vec<FhirPathValue>) {
+        let start = target.len();
+        match self.values {
+            Values::Owned(values) if start == 0 => *target = values,
+            Values::Owned(values) => target.extend(values),
+            Values::Strings(strings) if target.capacity() == 0 => {
+                *target = strings.into_values().collect()
+            }
+            Values::Strings(strings) => target.extend(strings.into_values()),
+        }
+        // Pending indices are relative to this projection, not the entire select result.
+        let appended = &mut target[start..];
         for (index, nodes) in self.extensions.0 {
-            if let Some(element) = values[index].primitive_slot_mut() {
+            if let Some(element) = appended[index].primitive_slot_mut() {
                 element
                     .get_or_insert_with(WrappedPrimitiveElement::new)
                     .extensions = parse_extensions(&nodes);
             }
         }
-        values
     }
 }
 
@@ -189,12 +201,25 @@ impl Deferred {
     }
 
     pub(super) fn into_vec(self: Arc<Self>) -> Vec<FhirPathValue> {
+        let mut values = Vec::new();
+        self.append_to(&mut values);
+        values
+    }
+
+    /// Flatten a projection directly into the destination of select().
+    pub(super) fn append_to(self: Arc<Self>, target: &mut Vec<FhirPathValue>) {
         match Arc::try_unwrap(self) {
-            Ok(inner) => inner
-                .ready
-                .into_inner()
-                .unwrap_or_else(|| inner.pending.into_inner().unwrap().unwrap().materialize()),
-            Err(shared) => shared.values().to_vec(),
+            Ok(inner) => match inner.ready.into_inner() {
+                Some(values) if target.is_empty() => *target = values,
+                Some(values) => target.extend(values),
+                None => inner
+                    .pending
+                    .into_inner()
+                    .unwrap()
+                    .unwrap()
+                    .append_to(target),
+            },
+            Err(shared) => target.extend_from_slice(shared.values()),
         }
     }
 
@@ -313,6 +338,39 @@ mod tests {
             vec![FhirPathValue::boolean(false), FhirPathValue::boolean(true)],
             pending,
         )
+    }
+
+    #[test]
+    fn flattening_string_projections_keeps_metadata_local_to_each_group() {
+        let names = || {
+            let mut strings = SharedStrings::default();
+            let ty = &octofhir_fhir_model::type_constants::STRING_TYPE;
+            strings.push(&Arc::from("Alice"), ty, false);
+            strings.push(&Arc::from("Beth"), ty, true);
+            let mut extensions = PendingExtensions::default();
+            extensions.record(
+                1,
+                &FhirNode::from_json(&json!({
+                    "extension":[{"url":"u","valueString":"second"}]
+                })),
+            );
+            Collection::shared_strings(strings, extensions)
+        };
+
+        let mut out = vec![FhirPathValue::string("prefix")];
+        let shared = names();
+        names().append_to(&mut out);
+        shared.clone().append_to(&mut out);
+        shared.append_to(&mut out);
+        assert_eq!(out.len(), 7);
+        assert_eq!(out[0], FhirPathValue::string("prefix"));
+        assert!(!out[0].has_primitive_extensions());
+        for pair in out[1..].chunks_exact(2) {
+            assert_eq!(pair[0].to_json_value(), "Alice");
+            assert!(!pair[0].has_primitive_extensions());
+            assert_eq!(pair[1].to_json_value(), "Beth");
+            assert!(pair[1].has_primitive_extensions());
+        }
     }
 
     #[test]

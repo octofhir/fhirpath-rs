@@ -491,8 +491,7 @@ impl Collection {
     /// allocating a temporary vector when another scope shares the input.
     pub(crate) fn append_to(self, target: &mut Vec<FhirPathValue>) {
         match self.values {
-            CollectionStorage::Deferred(d) if target.is_empty() => *target = d.into_vec(),
-            CollectionStorage::Deferred(d) => target.extend(d.into_vec()),
+            CollectionStorage::Deferred(d) => d.append_to(target),
             CollectionStorage::Empty => {}
             CollectionStorage::One(value) => target.push(Arc::unwrap_or_clone(value)),
             CollectionStorage::Many(values) => match Arc::try_unwrap(values) {
