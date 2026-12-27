@@ -152,10 +152,18 @@ impl<'a> ValidationSession<'a> {
     ) -> Result<Vec<Result<bool>>> {
         let context = Arc::new(self.context_at(pointer, type_name).await?);
         let mut results = Vec::with_capacity(expressions.len());
+        let mut child: Option<EvaluationContext> = None;
         for expression in expressions {
+            let scope = match &mut child {
+                Some(scope) => {
+                    scope.reset_constraint_variables();
+                    scope
+                }
+                None => child.insert(context.clone().nest_shared()),
+            };
             results.push(
                 self.engine
-                    .evaluate(expression, &context.clone().nest_shared())
+                    .evaluate(expression, scope)
                     .await
                     .map(|result| result.is_constraint_satisfied()),
             );

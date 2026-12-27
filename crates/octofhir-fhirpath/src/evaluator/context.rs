@@ -672,6 +672,16 @@ impl EvaluationContext {
         }
     }
 
+    /// Keep the same focus and parent across a batch. A retained context
+    /// must continue to see the bindings of its original expression.
+    pub(super) fn reset_constraint_variables(&mut self) {
+        if let Some(scope) = Arc::get_mut(&mut self.variables) {
+            *scope.get_mut() = ScopeVariables::default();
+        } else {
+            self.variables = Arc::new(RwLock::new(ScopeVariables::default()));
+        }
+    }
+
     /// New invariant focus with shared resource caches but fresh root aliases.
     pub(super) fn constraint_context(
         &self,
@@ -1147,6 +1157,29 @@ mod scope_tests {
                 .get_variable("answer")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn constraint_reset_isolates_retained_contexts_and_reuses_unique_scopes() {
+        let parent = Arc::new(crate::testing::test_context());
+        let mut child = parent.clone().nest_shared();
+        child.set_variable("local".into(), FhirPathValue::integer(1));
+        child.set_index(7);
+        let saved = child.clone();
+        child.reset_constraint_variables();
+        assert_eq!(child.get_variable("local"), None);
+        assert_eq!(child.get_variable("$index"), parent.get_variable("$index"));
+        child.set_variable("local".into(), FhirPathValue::integer(2));
+        assert_eq!(saved.get_variable("local"), Some(FhirPathValue::integer(1)));
+        assert_eq!(
+            saved.get_variable("$index"),
+            Some(FhirPathValue::integer(7))
+        );
+        assert_eq!(parent.get_variable("local"), None);
+        let unique = Arc::as_ptr(&child.variables);
+        child.reset_constraint_variables();
+        assert_eq!(unique, Arc::as_ptr(&child.variables));
+        assert_eq!(child.get_variable("local"), None);
     }
 
     #[test]

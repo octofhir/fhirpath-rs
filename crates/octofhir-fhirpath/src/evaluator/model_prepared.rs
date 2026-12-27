@@ -184,6 +184,7 @@ pub(super) async fn evaluate(
         Arc::new(state.context.constraint_context(input, root, owner))
     };
     let mut results = Vec::with_capacity(expressions.len());
+    let mut child: Option<EvaluationContext> = None;
     for expression in expressions {
         let Some(plan) = expression.payload::<CompiledPlan>() else {
             results.push(Err(ModelError::evaluation_error(
@@ -191,9 +192,16 @@ pub(super) async fn evaluate(
             )));
             continue;
         };
+        let scope = match &mut child {
+            Some(scope) => {
+                scope.reset_constraint_variables();
+                scope
+            }
+            None => child.insert(context.clone().nest_shared()),
+        };
         results.push(
             engine
-                .evaluate_plan(plan, &context.clone().nest_shared())
+                .evaluate_plan(plan, scope)
                 .await
                 .map(|result| result.is_constraint_satisfied())
                 .map_err(|e| ModelError::evaluation_error(e.to_string())),
