@@ -1,3 +1,9 @@
+## [0.5.18](https://github.com/octofhir/fhirpath-rs/compare/v0.5.17...v0.5.18) (2026-12-27)
+
+- Use FHIRSchema 0.4.4 and test recursive backbone navigation over stdio ([8c2a2ff](https://github.com/octofhir/fhirpath-rs/commit/8c2a2ff51d1393144d401d6b82a9c6dfc38400ba))
+- Keep qualified FHIR types across completion, hover and definition lookups ([eb5b836](https://github.com/octofhir/fhirpath-rs/commit/eb5b836b69a0a0e9baa01386670c2bc7734b6243))
+- Reuse the prepared resource for FHIRPath root binding identity checks ([13afd22](https://github.com/octofhir/fhirpath-rs/commit/13afd22c58e42d6afb955b10e4c8793dd23170da))
+
 ## [0.5.17](https://github.com/octofhir/fhirpath-rs/compare/v0.5.16...v0.5.17) (2026-12-27)
 
 - Reuse writable FHIRPath scopes across invariants while isolating retained contexts ([4b69f31](https://github.com/octofhir/fhirpath-rs/commit/4b69f31beecb55d21013d7666e6cb255f62df161))
