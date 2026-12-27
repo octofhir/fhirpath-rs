@@ -48,6 +48,46 @@ fn decimal_to_json_number(d: &Decimal) -> JsonValue {
         .unwrap_or_else(|| JsonValue::String(d.to_string()))
 }
 
+/// Only cache the fixed metadata we synthesize for common FHIR input types. Provider
+/// results can depend on the loaded schema, and arbitrary caller names must not accumulate.
+pub(crate) fn input_type_info(name: &str) -> Arc<TypeInfo> {
+    macro_rules! common_types {
+        ($($ty:literal),+ $(,)?) => {
+            match name {
+                $($ty => {
+                    static INFO: LazyLock<Arc<TypeInfo>> = LazyLock::new(|| Arc::new(TypeInfo::new_complex($ty)));
+                    INFO.clone()
+                },)+
+                _ => Arc::new(TypeInfo::new_complex(name)),
+            }
+        };
+    }
+    common_types!(
+        "boolean",
+        "integer",
+        "decimal",
+        "string",
+        "code",
+        "uri",
+        "url",
+        "id",
+        "canonical",
+        "date",
+        "dateTime",
+        "instant",
+        "time",
+        "Reference",
+        "Coding",
+        "CodeableConcept",
+        "Identifier",
+        "HumanName",
+        "ContactPoint",
+        "Quantity",
+        "Period",
+        "Extension",
+    )
+}
+
 /// A collection of FHIRPath values - the fundamental evaluation result type.
 /// Empty collections allocate nothing; singleton and multi-value collections
 /// share Arc-backed storage with copy-on-write mutation.
@@ -248,7 +288,7 @@ impl Collection {
     ) -> crate::core::Result<Self> {
         let resource_value =
             FhirPathValue::resource_with_model_provider(json, model_provider).await?;
-        Ok(Self::from_values(vec![resource_value]))
+        Ok(Self::single(resource_value))
     }
 
     /// Create a collection from Arc-wrapped JSON resource (avoids deep clone)
@@ -258,7 +298,7 @@ impl Collection {
     ) -> crate::core::Result<Self> {
         let resource_value =
             FhirPathValue::resource_with_model_provider_arc(json, model_provider).await?;
-        Ok(Self::from_values(vec![resource_value]))
+        Ok(Self::single(resource_value))
     }
 
     /// Create a collection from Arc-wrapped JSON whose FHIR type is already known.
@@ -289,52 +329,51 @@ impl Collection {
             return Self::from_json_resource_arc(json, model_provider).await;
         }
 
-        let type_info = Arc::new(TypeInfo {
-            type_name: type_name.to_string(),
-            singleton: Some(true),
-            namespace: Some("FHIR".to_string()),
-            name: Some(type_name.to_string()),
-            is_empty: Some(false),
-        });
+        // Arrays describe collections, so there is no singleton metadata to attach.
+        if json.is_array() {
+            return Self::from_json_resource_arc(json, model_provider).await;
+        }
+        if json.is_object() {
+            return Ok(Self::single(FhirPathValue::Resource(
+                crate::core::node::FhirNode::from_json(&json),
+                input_type_info(type_name),
+                None,
+            )));
+        }
+        Ok(Self::typed_scalar(&json, type_name))
+    }
 
+    /// Share scalar typing with prepared validation without copying the input into an Arc.
+    pub(crate) fn typed_scalar(json: &JsonValue, type_name: &str) -> Self {
+        debug_assert!(!json.is_array() && !json.is_object());
+        let type_info = input_type_info(type_name);
         let value = match json.as_str() {
             // Temporal primitives must be parsed, not just tagged: `is dateTime`
             // and the date/time operators match on the value, not on type info.
-            Some(s) => match type_name.to_ascii_lowercase().as_str() {
-                "datetime" | "instant" => crate::core::temporal::PrecisionDateTime::parse(s)
-                    .map(|parsed| FhirPathValue::DateTime(parsed, type_info.clone(), None)),
-                "date" => crate::core::temporal::PrecisionDate::parse(s)
+            Some(s) => match type_name {
+                name if name.eq_ignore_ascii_case("dateTime")
+                    || name.eq_ignore_ascii_case("instant") =>
+                {
+                    PrecisionDateTime::parse(s)
+                        .map(|parsed| FhirPathValue::DateTime(parsed, type_info.clone(), None))
+                }
+                name if name.eq_ignore_ascii_case("date") => PrecisionDate::parse(s)
                     .map(|parsed| FhirPathValue::Date(parsed, type_info.clone(), None)),
-                "time" => crate::core::temporal::PrecisionTime::parse(s)
+                name if name.eq_ignore_ascii_case("time") => PrecisionTime::parse(s)
                     .map(|parsed| FhirPathValue::Time(parsed, type_info.clone(), None)),
                 _ => None,
             },
             None => None,
         };
 
-        // Anything else keeps the JSON-shaped value and only gains type info:
-        // a complex type (`Period`, `CodeableConcept`, ...) becomes a node
-        // tagged with it, and an unparsable temporal is left as the string it
-        // is, so the invariant that checks its format still sees it.
-        let value = match value {
-            Some(value) => value,
-            // An array is a collection, not a node; it has no single type to tag.
-            None if json.is_array() => {
-                return Self::from_json_resource_arc(json, model_provider).await;
-            }
-            None if json.is_object() => FhirPathValue::Resource(
-                crate::core::node::FhirNode::from_json(&json),
+        // Preserve invalid temporal strings so format invariants can still inspect them.
+        Self::single(value.unwrap_or_else(|| {
+            FhirPathValue::wrap_value(
+                crate::core::value::utils::json_to_fhirpath_value(json.clone()),
                 type_info,
                 None,
-            ),
-            None => FhirPathValue::wrap_value(
-                crate::core::value::utils::json_to_fhirpath_value_arc(json),
-                type_info,
-                None,
-            ),
-        };
-
-        Ok(Self::from_values(vec![value]))
+            )
+        }))
     }
 
     /// Create a collection from a vector with explicit ordering
@@ -567,6 +606,52 @@ impl fmt::Debug for Collection {
 #[cfg(test)]
 mod collection_storage_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn typed_inputs_preserve_declared_names_and_temporal_fallbacks() {
+        use serde_json::json;
+
+        for (name, input) in [
+            ("uri", json!("urn:uuid:abc")),
+            ("Reference", json!({"reference": "Patient/1"})),
+            ("CustomType", json!("local")),
+            ("dateTime", json!("not-a-date")),
+        ] {
+            let value = Collection::from_json_typed_arc(Arc::new(input.clone()), Some(name), None)
+                .await
+                .unwrap();
+            let item = value.first().unwrap();
+            assert_eq!(item.to_json_value(), input);
+            assert_eq!(item.type_info().namespace.as_deref(), Some("FHIR"));
+            assert_eq!(item.type_info().name.as_deref(), Some(name));
+            assert_eq!(item.type_info().type_name, name);
+        }
+
+        let instant = Collection::from_json_typed_arc(
+            Arc::new(json!("2021-01-01T00:00:00Z")),
+            Some("INSTANT"),
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(matches!(instant.first(), Some(FhirPathValue::DateTime(..))));
+        assert_eq!(instant.first().unwrap().type_info().type_name, "INSTANT");
+
+        for input in [json!(["a", "b"]), json!({"resourceType":"Patient"})] {
+            let input = Arc::new(input);
+            let inferred = Collection::from_json_resource_arc(input.clone(), None)
+                .await
+                .unwrap();
+            let typed = Collection::from_json_typed_arc(input, Some("code"), None)
+                .await
+                .unwrap();
+            assert_eq!(typed, inferred);
+            assert_eq!(
+                typed.first().unwrap().type_info(),
+                inferred.first().unwrap().type_info()
+            );
+        }
+    }
 
     #[test]
     fn boolean_singletons_share_only_unannotated_system_values() {
@@ -1667,13 +1752,7 @@ impl FhirPathValue {
             .and_then(|rt| rt.as_str());
 
         if let Some(resource_type) = inferred_type {
-            Arc::new(TypeInfo {
-                type_name: resource_type.to_string(),
-                singleton: Some(true),
-                namespace: Some("FHIR".to_string()),
-                name: Some(resource_type.to_string()),
-                is_empty: Some(false),
-            })
+            input_type_info(resource_type)
         } else {
             Arc::new(TypeInfo::new_complex("Resource"))
         }

@@ -1,6 +1,6 @@
 //! Prepared validation bridge for consumers of the fhir-model trait.
 use super::{EvaluationContext, FhirPathEngine, plan::CompiledPlan};
-use crate::core::{Collection, FhirPathValue, model_provider::TypeInfo, node::FhirNode};
+use crate::core::{Collection, FhirPathValue, node::FhirNode, types::input_type_info};
 use octofhir_fhir_model::{
     ExecutableExpression, JsonVariables, ModelError, NodeId, PreparedResource, Result,
 };
@@ -140,39 +140,28 @@ pub(super) async fn evaluate(
     {
         state.context.clone()
     } else {
-        let input = if json.get("resourceType").is_some() || type_name.is_none() {
-            let mut value = FhirPathValue::resource_from_node(node.clone());
-            if let Some(name) = json.get("resourceType").and_then(Value::as_str)
-                && let Ok(Some(info)) = engine.get_model_provider().get_type(name).await
-            {
-                value = FhirPathValue::Resource(node.clone(), Arc::new(info), None);
+        let input = match type_name {
+            Some(name) if json.get("resourceType").is_none() => match json {
+                Value::Object(_) => Collection::single(FhirPathValue::Resource(
+                    node.clone(),
+                    input_type_info(name),
+                    None,
+                )),
+                Value::Array(_) => {
+                    Collection::single(FhirPathValue::resource_from_node(node.clone()))
+                }
+                _ => Collection::typed_scalar(json, name),
+            },
+            _ => {
+                let value = if let Some(name) = json.get("resourceType").and_then(Value::as_str)
+                    && let Ok(Some(info)) = engine.get_model_provider().get_type(name).await
+                {
+                    FhirPathValue::Resource(node.clone(), Arc::new(info), None)
+                } else {
+                    FhirPathValue::resource_from_node(node.clone())
+                };
+                Collection::single(value)
             }
-            Collection::single(value)
-        } else if json.is_object() {
-            let name = type_name.unwrap().to_string();
-            Collection::single(FhirPathValue::Resource(
-                node.clone(),
-                Arc::new(TypeInfo {
-                    type_name: name.clone(),
-                    singleton: Some(true),
-                    namespace: Some("FHIR".into()),
-                    name: Some(name),
-                    is_empty: Some(false),
-                }),
-                None,
-            ))
-        } else if json.is_array() {
-            Collection::single(FhirPathValue::resource_from_node(node.clone()))
-        } else {
-            // Scalar typing (including Date/DateTime/Time parsing) reuses the
-            // established conversion; cloning a scalar never rebuilds a subtree.
-            Collection::from_json_typed_arc(
-                Arc::new(json.clone()),
-                type_name,
-                Some(engine.get_model_provider()),
-            )
-            .await
-            .map_err(|e| ModelError::evaluation_error(e.to_string()))?
         };
         Arc::new(state.context.constraint_context(input))
     };
@@ -428,6 +417,16 @@ mod tests {
                     "%context.family = 'Smith'",
                     "%rootResource.id = 'root'",
                 ],
+            ),
+            (
+                "/name/0",
+                Some("HumanName"),
+                vec!["$this is HumanName", "family = 'Smith'"],
+            ),
+            (
+                "/name/0/family",
+                Some("string"),
+                vec!["$this is string", "$this = 'Smith'"],
             ),
             (
                 "/birthDate",
