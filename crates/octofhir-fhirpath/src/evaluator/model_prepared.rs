@@ -163,30 +163,26 @@ pub(super) async fn evaluate(
                 Collection::single(value)
             }
         };
-        Arc::new(state.context.constraint_context(input))
+        let mut root = None;
+        let mut owner = None;
+        if id.index() != 0
+            && let Some(index) = state.nodes.get()
+        {
+            if !variables.contains_key("rootResource") && !variables.contains_key("%rootResource") {
+                root = state.context.root_resource_value();
+            }
+            let containing = index.owner(id.index());
+            if (containing != 0 || json.get("resourceType").is_some())
+                && !variables.contains_key("resource")
+                && !variables.contains_key("%resource")
+            {
+                owner = Some(FhirPathValue::resource_from_node(
+                    index.nodes[containing].clone(),
+                ));
+            }
+        }
+        Arc::new(state.context.constraint_context(input, root, owner))
     };
-    if id.index() != 0
-        && let Some(index) = state.nodes.get()
-    {
-        // Bind the inferred owner only when the host did not supply one.
-        // Preserve the top-level resource across nested scopes and lambdas.
-        if !variables.contains_key("rootResource")
-            && !variables.contains_key("%rootResource")
-            && let Some(root) = state.context.root_resource_value()
-        {
-            context.set_variable("rootResource".into(), root.clone());
-            context.set_variable("%rootResource".into(), root);
-        }
-        let owner = index.owner(id.index());
-        if (owner != 0 || json.get("resourceType").is_some())
-            && !variables.contains_key("resource")
-            && !variables.contains_key("%resource")
-        {
-            let owner = FhirPathValue::resource_from_node(index.nodes[owner].clone());
-            context.set_variable("resource".into(), owner.clone());
-            context.set_variable("%resource".into(), owner);
-        }
-    }
     let mut results = Vec::with_capacity(expressions.len());
     for expression in expressions {
         let Some(plan) = expression.payload::<CompiledPlan>() else {
@@ -356,6 +352,45 @@ mod tests {
                 .map(|(expression, result)| format!("{expression}: {result:?}"))
                 .collect();
             assert!(failed.is_empty(), "{failed:#?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn inferred_owner_never_leaks_into_sibling_batches() {
+        let engine = crate::testing::test_engine().await;
+        let source = Arc::new(serde_json::json!({
+            "resourceType":"Bundle","id":"outer","identifier":{"value":"a"},
+            "entry":[{"resource":{"resourceType":"Patient","id":"inner","name":[{"family":"X"}]}}]
+        }));
+        let vars = JsonVariables::from([("rootResource".into(), source.clone())]);
+        let prepared = engine
+            .prepare_resource(source.clone(), &vars)
+            .await
+            .unwrap()
+            .unwrap();
+        let nested = (
+            "/entry/0/resource/name/0",
+            "%resource.id = 'inner' and %context.family = 'X'",
+        );
+        let outer = (
+            "/identifier",
+            "%resource.id = 'outer' and %context.value = 'a'",
+        );
+        for (path, expression) in [nested, outer, outer, nested] {
+            let node = source.pointer(path).unwrap();
+            let id = prepared.node_id(node).unwrap();
+            let mut plans = Vec::new();
+            for rule in [expression, "%rootResource.id = 'outer'"] {
+                plans.push(Arc::new(engine.compile_handle(rule).await.unwrap()));
+            }
+            let results = engine
+                .evaluate_prepared_constraints(&prepared, id, node, None, &vars, &plans)
+                .await
+                .unwrap();
+            assert!(
+                matches!(results.as_slice(), [Ok(true), Ok(true)]),
+                "{path}: {results:?}"
+            );
         }
     }
 

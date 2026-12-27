@@ -421,7 +421,7 @@ impl EvaluationContext {
 
         // Wrap root value in Arc once to avoid 5x cloning for aliases
         // (this, %resource, resource, %context, context all point to same value)
-        let root_resource = input_collection.first().cloned().map(Arc::new);
+        let root_resource = input_collection.shared_first();
 
         // Initialize server registry and register default provider by its base_url
         let server_registry: LazyMap<String, Arc<dyn ServerProvider>> = LazyLock::new(Arc::default);
@@ -646,7 +646,7 @@ impl EvaluationContext {
     /// caches and evaluation settings as the caller and no local variables.
     pub(super) fn receiver_context(&self, input: Collection) -> Self {
         Self {
-            root_resource: input.first().cloned().map(Arc::new),
+            root_resource: input.shared_first(),
             input_collection: input,
             hoist_scope: None,
             ..self.create_independent_context()
@@ -673,12 +673,34 @@ impl EvaluationContext {
     }
 
     /// New invariant focus with shared resource caches but fresh root aliases.
-    pub(super) fn constraint_context(&self, input: Collection) -> Self {
+    pub(super) fn constraint_context(
+        &self,
+        input: Collection,
+        root: Option<FhirPathValue>,
+        owner: Option<FhirPathValue>,
+    ) -> Self {
+        // Plans write only to nest_shared() children. Copy the host bindings
+        // only when this focus needs additional resource aliases.
+        let variables = if root.is_none() && owner.is_none() {
+            self.variables.clone()
+        } else {
+            let mut vars = self.variables.read().clone();
+            for (name, alias, value) in [
+                ("rootResource", "%rootResource", root),
+                ("resource", "%resource", owner),
+            ] {
+                if let Some(value) = value {
+                    vars.insert(name.into(), value.clone());
+                    vars.insert(alias.into(), value);
+                }
+            }
+            Arc::new(RwLock::new(vars))
+        };
         Self {
-            root_resource: input.first().cloned().map(Arc::new),
+            root_resource: input.shared_first(),
             input_collection: input,
             shared: self.shared.clone(),
-            variables: Arc::new(RwLock::new(self.variables.read().clone())),
+            variables,
             parent_context: None,
             hoist_scope: None,
         }

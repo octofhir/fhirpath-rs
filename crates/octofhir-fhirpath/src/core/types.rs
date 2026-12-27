@@ -423,6 +423,13 @@ impl Collection {
         self.values().first()
     }
 
+    pub(crate) fn shared_first(&self) -> Option<Arc<FhirPathValue>> {
+        match &self.values {
+            CollectionStorage::One(value) => Some(value.clone()),
+            _ => self.first().cloned().map(Arc::new),
+        }
+    }
+
     /// Get the last item, if any
     pub fn last(&self) -> Option<&FhirPathValue> {
         self.values().last()
@@ -712,6 +719,19 @@ mod collection_storage_tests {
             Collection::empty_with_ordering(false),
             Collection::from_values_with_ordering(Vec::new(), false)
         );
+    }
+
+    #[test]
+    fn shared_first_retains_the_original_value_after_reset() {
+        let mut input = Collection::single(FhirPathValue::string("Smith"));
+        let first = input.shared_first().unwrap();
+        assert!(std::ptr::eq(input.first().unwrap(), first.as_ref()));
+        input.reset_single(&FhirPathValue::string("Jones"));
+        assert_eq!(*first, FhirPathValue::string("Smith"));
+        assert!(Collection::empty().shared_first().is_none());
+        let many =
+            Collection::from_values(vec![FhirPathValue::integer(1), FhirPathValue::integer(2)]);
+        assert_eq!(*many.shared_first().unwrap(), FhirPathValue::integer(1));
     }
 
     #[test]
