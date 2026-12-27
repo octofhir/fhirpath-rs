@@ -11,7 +11,16 @@ struct State {
     owner: Arc<()>,
     context: Arc<EvaluationContext>,
     nodes: OnceLock<NodeIndex>,
-    variables: JsonVariables,
+    // FHIRSchema normally supplies only the source as %rootResource.
+    // PreparedResource already owns it, so no second map is necessary.
+    extra_bindings: Option<JsonVariables>,
+}
+
+fn only_source(variables: &JsonVariables, source: &Arc<Value>) -> bool {
+    variables.len() == 1
+        && variables
+            .get("rootResource")
+            .is_some_and(|value| Arc::ptr_eq(value, source))
 }
 
 struct NodeIndex {
@@ -89,13 +98,14 @@ pub(super) async fn prepare(
     ) {
         return Ok(None);
     }
+    let extra_bindings = (!only_source(variables, &source)).then(|| variables.clone());
     Ok(Some(PreparedResource::new(
         source,
         Arc::new(State {
             owner: engine.plan_owner.clone(),
             context: Arc::new(context),
             nodes: OnceLock::new(),
-            variables: variables.clone(),
+            extra_bindings,
         }),
     )))
 }
@@ -123,13 +133,18 @@ pub(super) async fn evaluate(
         .context
         .ensure_current_schema()
         .map_err(|error| ModelError::evaluation_error(error.to_string()))?;
-    if state.variables.len() != variables.len()
-        || state.variables.iter().any(|(name, value)| {
-            !variables
-                .get(name)
-                .is_some_and(|other| Arc::ptr_eq(value, other))
-        })
-    {
+    let unchanged = match &state.extra_bindings {
+        None => only_source(variables, resource.source()),
+        Some(saved) => {
+            saved.len() == variables.len()
+                && saved.iter().all(|(name, value)| {
+                    variables
+                        .get(name)
+                        .is_some_and(|other| Arc::ptr_eq(value, other))
+                })
+        }
+    };
+    if !unchanged {
         return Err(ModelError::evaluation_error(
             "Prepared variables changed; prepare a new resource",
         ));
@@ -218,6 +233,45 @@ pub(super) async fn evaluate(
 mod tests {
     use super::*;
     use octofhir_fhir_model::FhirPathEvaluator;
+
+    #[tokio::test]
+    async fn prepared_root_checks_the_binding_name_and_allocation() {
+        let engine = crate::testing::test_engine().await;
+        let source = Arc::new(serde_json::json!({"resourceType":"Patient", "id":"p1"}));
+        let vars = JsonVariables::from([("rootResource".into(), source.clone())]);
+        let prepared = engine
+            .prepare_resource(source.clone(), &vars)
+            .await
+            .unwrap()
+            .unwrap();
+        let id = prepared.node_id(&source).unwrap();
+        let plans = [Arc::new(
+            engine
+                .compile_handle("%rootResource.id = 'p1'")
+                .await
+                .unwrap(),
+        )];
+        for changed in [
+            JsonVariables::new(),
+            JsonVariables::from([("resource".into(), source.clone())]),
+            JsonVariables::from([("rootResource".into(), Arc::new((*source).clone()))]),
+            JsonVariables::from([
+                ("rootResource".into(), source.clone()),
+                ("x".into(), source.clone()),
+            ]),
+        ] {
+            let error = engine
+                .evaluate_prepared_constraints(&prepared, id, &source, None, &changed, &plans)
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains("Prepared variables changed"));
+        }
+        let result = engine
+            .evaluate_prepared_constraints(&prepared, id, &source, None, &vars, &plans)
+            .await
+            .unwrap();
+        assert!(result.into_iter().next().unwrap().unwrap());
+    }
 
     #[tokio::test]
     async fn prepared_node_indices_follow_the_source_order() {
