@@ -437,6 +437,15 @@ impl Collection {
     /// this need not expose a stable slice of all the materialized values.
     pub(crate) fn select_at(&self, index: usize) -> Self {
         let item = match &self.values {
+            // Share the singleton payload while normalizing the result flags
+            // just like Self::single, even for an unordered mixed input.
+            CollectionStorage::One(value) if index == 0 => {
+                return Self {
+                    values: CollectionStorage::One(Arc::clone(value)),
+                    is_ordered: true,
+                    mixed: false,
+                };
+            }
             CollectionStorage::Deferred(d) => d.cloned_at(index),
             _ => self.get(index).cloned(),
         };
@@ -704,6 +713,22 @@ mod collection_storage_tests {
             Collection::empty_with_ordering(false),
             Collection::from_values_with_ordering(Vec::new(), false)
         );
+    }
+
+    #[test]
+    fn selecting_a_singleton_shares_the_value_and_resets_collection_flags() {
+        let mut input = Collection::from_values_mixed(vec![FhirPathValue::string("Smith")], false);
+        let selected = input.select_at(0);
+        assert!(std::ptr::eq(
+            input.first().unwrap(),
+            selected.first().unwrap()
+        ));
+        assert!(selected.is_ordered());
+        assert!(!selected.is_mixed());
+        assert!(input.select_at(1).is_empty());
+        input.reset_single(&FhirPathValue::string("Jones"));
+        assert_eq!(selected.to_json_value(), "Smith");
+        assert_eq!(input.to_json_value(), "Jones");
     }
 
     #[test]
