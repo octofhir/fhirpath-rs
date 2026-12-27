@@ -346,34 +346,35 @@ impl Collection {
     /// Share scalar typing with prepared validation without copying the input into an Arc.
     pub(crate) fn typed_scalar(json: &JsonValue, type_name: &str) -> Self {
         debug_assert!(!json.is_array() && !json.is_object());
-        let type_info = input_type_info(type_name);
-        let value = match json.as_str() {
-            // Temporal primitives must be parsed, not just tagged: `is dateTime`
-            // and the date/time operators match on the value, not on type info.
-            Some(s) => match type_name {
+        if let Some(s) = json.as_str() {
+            return Self::typed_string(s, type_name);
+        }
+        Self::single(FhirPathValue::wrap_value(
+            crate::core::value::utils::json_to_fhirpath_value(json.clone()),
+            input_type_info(type_name),
+            None,
+        ))
+    }
+
+    /// Parse temporal primitives directly from a JSON string or an immutable tree node.
+    pub(crate) fn typed_string(s: &str, type_name: &str) -> Self {
+        let info = input_type_info(type_name);
+        let parsed =
+            match type_name {
                 name if name.eq_ignore_ascii_case("dateTime")
                     || name.eq_ignore_ascii_case("instant") =>
                 {
                     PrecisionDateTime::parse(s)
-                        .map(|parsed| FhirPathValue::DateTime(parsed, type_info.clone(), None))
+                        .map(|value| FhirPathValue::DateTime(value, info.clone(), None))
                 }
                 name if name.eq_ignore_ascii_case("date") => PrecisionDate::parse(s)
-                    .map(|parsed| FhirPathValue::Date(parsed, type_info.clone(), None)),
+                    .map(|value| FhirPathValue::Date(value, info.clone(), None)),
                 name if name.eq_ignore_ascii_case("time") => PrecisionTime::parse(s)
-                    .map(|parsed| FhirPathValue::Time(parsed, type_info.clone(), None)),
+                    .map(|value| FhirPathValue::Time(value, info.clone(), None)),
                 _ => None,
-            },
-            None => None,
-        };
-
+            };
         // Preserve invalid temporal strings so format invariants can still inspect them.
-        Self::single(value.unwrap_or_else(|| {
-            FhirPathValue::wrap_value(
-                crate::core::value::utils::json_to_fhirpath_value(json.clone()),
-                type_info,
-                None,
-            )
-        }))
+        Self::single(parsed.unwrap_or_else(|| FhirPathValue::String(s.to_owned(), info, None)))
     }
 
     /// Create a collection from a vector with explicit ordering

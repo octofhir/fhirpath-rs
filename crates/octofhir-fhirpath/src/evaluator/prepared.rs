@@ -1,6 +1,8 @@
 //! Prepared resources. Cache entries own their original JSON allocation.
 use super::{EvaluationContext, FhirPathEngine};
-use crate::core::{Collection, FhirPathError, FhirPathValue, Result, node::FhirNode};
+use crate::core::{
+    Collection, FhirPathError, FhirPathValue, Result, node::FhirNode, types::input_type_info,
+};
 use std::sync::Arc;
 
 pub(super) struct PreparedRoot {
@@ -101,12 +103,11 @@ impl<'a> ValidationSession<'a> {
         let collection = if pointer.is_empty() {
             Collection::single(self.root.clone())
         } else if node.is_object() {
-            let mut value = FhirPathValue::resource_from_node(node.clone());
             let declared = node
                 .get("resourceType")
                 .and_then(FhirNode::as_str)
                 .or(type_name);
-            if let Some(name) = declared {
+            let value = if let Some(name) = declared {
                 let info = self
                     .engine
                     .get_model_provider()
@@ -114,16 +115,20 @@ impl<'a> ValidationSession<'a> {
                     .await
                     .ok()
                     .flatten()
-                    .unwrap_or_else(|| crate::core::model_provider::TypeInfo {
-                        type_name: name.into(),
-                        singleton: Some(true),
-                        namespace: Some("FHIR".into()),
-                        name: Some(name.into()),
-                        is_empty: Some(false),
-                    });
-                value = FhirPathValue::Resource(node.clone(), Arc::new(info), None);
-            }
+                    .map(Arc::new)
+                    .unwrap_or_else(|| input_type_info(name));
+                FhirPathValue::Resource(node.clone(), info, None)
+            } else {
+                FhirPathValue::resource_from_node(node.clone())
+            };
             Collection::single(value)
+        } else if let Some(name) = type_name
+            && !node.is_array()
+        {
+            match node.as_str() {
+                Some(text) => Collection::typed_string(text, name),
+                None => Collection::typed_scalar(&node.to_json(), name),
+            }
         } else {
             Collection::from_json_typed_arc(
                 Arc::new(node.to_json()),
@@ -190,6 +195,37 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(context.input_collection(), &expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn session_scalar_types_match_direct_inputs() {
+        use serde_json::json;
+        let engine = crate::testing::test_engine().await;
+        for (input, typ) in [
+            (json!("Smith"), Some("string")),
+            (json!("invalid-date"), Some("date")),
+            (json!("2020-04-05T12:23:00Z"), Some("instant")),
+            (json!(true), Some("boolean")),
+            (json!(12.5), Some("decimal")),
+            (json!(["Smith"]), Some("string")),
+            (json!("Smith"), None),
+        ] {
+            let resource = Arc::new(json!({"resourceType":"Patient","field":input}));
+            let session = engine.validation_session(resource).await.unwrap();
+            let context = session.context_at("/field", typ).await.unwrap();
+            let expected = Collection::from_json_typed_arc(
+                Arc::new(input),
+                typ,
+                Some(engine.get_model_provider()),
+            )
+            .await
+            .unwrap();
+            assert_eq!(context.input_collection(), &expected);
+            assert_eq!(
+                context.input_collection().first().unwrap().type_info(),
+                expected.first().unwrap().type_info()
+            );
         }
     }
 
