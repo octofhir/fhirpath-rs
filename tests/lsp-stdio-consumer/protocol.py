@@ -65,26 +65,42 @@ with error_log.open("wb") as errors:
         items = result.get("items", []) if isinstance(result, dict) else result
         assert any(item["label"] == "active" for item in items), items
         send("fhirpath/setContext", {"resourceType": "Patient"})
-        send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 2},
-             "contentChanges": [{"text": "Patient.name."}]})
-        changed = receive(lambda m: m.get("method") == "textDocument/publishDiagnostics")
-        assert changed["params"]["uri"] == uri
-        send("textDocument/completion", {"textDocument": {"uri": uri},
-             "position": {"line": 0, "character": 13},
-             "context": {"triggerKind": 2, "triggerCharacter": "."}}, 4)
-        result = receive(lambda m: m.get("id") == 4)["result"]
-        items = result.get("items", []) if isinstance(result, dict) else result
-        assert any(item["label"] == "given" for item in items), items
-        # With Patient selected, the first relative segment is a field.
-        send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 3},
-             "contentChanges": [{"text": "name."}]})
+
+        def completions(text, version):
+            send("textDocument/didChange", {"textDocument": {"uri": uri, "version": version},
+                 "contentChanges": [{"text": text}]})
+            changed = receive(lambda m: m.get("method") == "textDocument/publishDiagnostics")
+            assert changed["params"]["uri"] == uri
+            request_id = version + 2
+            send("textDocument/completion", {"textDocument": {"uri": uri},
+                 "position": {"line": 0, "character": len(text)},
+                 "context": {"triggerKind": 2, "triggerCharacter": "."}}, request_id)
+            result = receive(lambda m: m.get("id") == request_id)["result"]
+            items = result.get("items", []) if isinstance(result, dict) else result
+            return {item["label"] for item in items}
+
+        for version, text in enumerate(("Patient.name.", "name."), start=2):
+            labels = completions(text, version)
+            assert "given" in labels, labels
+
+        send("fhirpath/setContext", {"resourceType": "QuestionnaireResponse"})
+        labels = completions("QuestionnaireResponse.item.answer.", 4)
+        assert "item" in labels, labels
+        relative = completions("item.answer.", 5)
+        assert relative == labels, (relative, labels)
+
+        # The final item references an earlier backbone declaration.
+        text = "QuestionnaireResponse.item.answer.item"
+        send("textDocument/didChange", {"textDocument": {"uri": uri, "version": 6},
+             "contentChanges": [{"text": text}]})
         receive(lambda m: m.get("method") == "textDocument/publishDiagnostics")
-        send("textDocument/completion", {"textDocument": {"uri": uri},
-             "position": {"line": 0, "character": 5},
-             "context": {"triggerKind": 2, "triggerCharacter": "."}}, 5)
-        result = receive(lambda m: m.get("id") == 5)["result"]
-        items = result.get("items", []) if isinstance(result, dict) else result
-        assert any(item["label"] == "given" for item in items), items
+        params = {"textDocument": {"uri": uri}, "position": {"line": 0, "character": len(text) - 1}}
+        send("textDocument/hover", params, 8)
+        hover = receive(lambda m: m.get("id") == 8)["result"]
+        assert hover and text in hover["contents"]["value"], hover
+        send("textDocument/definition", params, 9)
+        definition = receive(lambda m: m.get("id") == 9)["result"]
+        assert definition and definition["uri"].endswith("/QuestionnaireResponse/#" + text), definition
         send("fhirpath/clearContext")
         send("textDocument/didClose", {"textDocument": {"uri": uri}})
         send("shutdown", request_id=3)

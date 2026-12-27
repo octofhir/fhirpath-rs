@@ -8,5 +8,5 @@ publish = false
 
 [dependencies]
 octofhir-fhirpath = { path = "../../crates/octofhir-fhirpath", features = ["lsp-stdio"] }
-octofhir-fhirschema = { version = "0.3.35", default-features = false }
+octofhir-fhirschema = { version = "0.4.4", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

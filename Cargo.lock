@@ -2732,9 +2732,9 @@ dependencies = [
 
 [[package]]
 name = "octofhir-fhirschema"
-version = "0.4.3"
+version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f9a7fb880857325b84b8b58570b872581014ac8e11060902696263b9ff7700c"
+checksum = "88dd04f6dfd9ab236884a2f7b542f499cd6ff555ecd3d597b09a0bcd1b033b73"
 dependencies = [
  "async-recursion",
  "async-trait",
