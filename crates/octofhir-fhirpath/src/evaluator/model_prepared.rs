@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 
 struct State {
     owner: Arc<()>,
-    context: EvaluationContext,
+    context: Arc<EvaluationContext>,
     nodes: OnceLock<NodeIndex>,
     variables: JsonVariables,
 }
@@ -93,7 +93,7 @@ pub(super) async fn prepare(
         source,
         Arc::new(State {
             owner: engine.plan_owner.clone(),
-            context,
+            context: Arc::new(context),
             nodes: OnceLock::new(),
             variables: variables.clone(),
         }),
@@ -134,43 +134,48 @@ pub(super) async fn evaluate(
             "Prepared variables changed; prepare a new resource",
         ));
     }
-    let input = if id.index() == 0 && (type_name.is_none() || json.get("resourceType").is_some()) {
-        state.context.input_collection().clone()
-    } else if json.get("resourceType").is_some() || type_name.is_none() {
-        let mut value = FhirPathValue::resource_from_node(node.clone());
-        if let Some(name) = json.get("resourceType").and_then(Value::as_str)
-            && let Ok(Some(info)) = engine.get_model_provider().get_type(name).await
-        {
-            value = FhirPathValue::Resource(node.clone(), Arc::new(info), None);
-        }
-        Collection::single(value)
-    } else if json.is_object() {
-        let name = type_name.unwrap().to_string();
-        Collection::single(FhirPathValue::Resource(
-            node.clone(),
-            Arc::new(TypeInfo {
-                type_name: name.clone(),
-                singleton: Some(true),
-                namespace: Some("FHIR".into()),
-                name: Some(name),
-                is_empty: Some(false),
-            }),
-            None,
-        ))
-    } else if json.is_array() {
-        Collection::single(FhirPathValue::resource_from_node(node.clone()))
+    // Root invariants use the prepared input and aliases unchanged. A typed
+    // non-resource root still needs conversion, just like a nested scalar.
+    let context = if id.index() == 0 && (type_name.is_none() || json.get("resourceType").is_some())
+    {
+        state.context.clone()
     } else {
-        // Scalar typing (including Date/DateTime/Time parsing) reuses the
-        // established conversion; cloning a scalar never rebuilds a subtree.
-        Collection::from_json_typed_arc(
-            Arc::new(json.clone()),
-            type_name,
-            Some(engine.get_model_provider()),
-        )
-        .await
-        .map_err(|e| ModelError::evaluation_error(e.to_string()))?
+        let input = if json.get("resourceType").is_some() || type_name.is_none() {
+            let mut value = FhirPathValue::resource_from_node(node.clone());
+            if let Some(name) = json.get("resourceType").and_then(Value::as_str)
+                && let Ok(Some(info)) = engine.get_model_provider().get_type(name).await
+            {
+                value = FhirPathValue::Resource(node.clone(), Arc::new(info), None);
+            }
+            Collection::single(value)
+        } else if json.is_object() {
+            let name = type_name.unwrap().to_string();
+            Collection::single(FhirPathValue::Resource(
+                node.clone(),
+                Arc::new(TypeInfo {
+                    type_name: name.clone(),
+                    singleton: Some(true),
+                    namespace: Some("FHIR".into()),
+                    name: Some(name),
+                    is_empty: Some(false),
+                }),
+                None,
+            ))
+        } else if json.is_array() {
+            Collection::single(FhirPathValue::resource_from_node(node.clone()))
+        } else {
+            // Scalar typing (including Date/DateTime/Time parsing) reuses the
+            // established conversion; cloning a scalar never rebuilds a subtree.
+            Collection::from_json_typed_arc(
+                Arc::new(json.clone()),
+                type_name,
+                Some(engine.get_model_provider()),
+            )
+            .await
+            .map_err(|e| ModelError::evaluation_error(e.to_string()))?
+        };
+        Arc::new(state.context.constraint_context(input))
     };
-    let context = state.context.constraint_context(input);
     if id.index() != 0
         && let Some(index) = state.nodes.get()
     {
@@ -203,7 +208,7 @@ pub(super) async fn evaluate(
         };
         results.push(
             engine
-                .evaluate_plan(plan, &context.nest())
+                .evaluate_plan(plan, &context.clone().nest_shared())
                 .await
                 .map(|result| result.is_constraint_satisfied())
                 .map_err(|e| ModelError::evaluation_error(e.to_string())),
@@ -245,6 +250,37 @@ mod tests {
         ] {
             let id = prepared.node_id(json).unwrap();
             assert_eq!(state.node(id.index()).to_json(), *json);
+        }
+    }
+
+    #[tokio::test]
+    async fn reused_root_preserves_host_variables_and_isolates_each_invariant() {
+        let engine = crate::testing::test_engine().await;
+        let source = Arc::new(serde_json::json!({"resourceType":"Patient", "id":"p1"}));
+        let mut vars = JsonVariables::new();
+        vars.insert("rootResource".into(), source.clone());
+        let prepared = engine
+            .prepare_resource(source.clone(), &vars)
+            .await
+            .unwrap()
+            .unwrap();
+        let id = prepared.node_id(&source).unwrap();
+        let mut plans = Vec::new();
+        for expression in [
+            "%rootResource.id = 'p1'",
+            "%resource.id = 'p1'",
+            "true.defineVariable('local', 1)",
+            "true.defineVariable('local', 2)",
+        ] {
+            plans.push(Arc::new(engine.compile_handle(expression).await.unwrap()));
+        }
+        for _ in 0..2 {
+            let results = engine
+                .evaluate_prepared_constraints(&prepared, id, &source, None, &vars, &plans)
+                .await
+                .unwrap();
+            assert_eq!(results.len(), plans.len());
+            assert!(results.into_iter().all(|result| result.unwrap()));
         }
     }
 

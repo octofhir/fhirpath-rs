@@ -60,6 +60,57 @@ fn warm_evaluation(bencher: Bencher, expression: &str) {
     });
 }
 
+/// Keep projection separate from forcing all strings and their metadata.
+#[divan::bench(consts = [1, 100], args = [
+    "name.given", "name.given[1]", "name.given.count()",
+    "name.given.extension('example')", "name.given.extension('absent')",
+    "materialize",
+])]
+fn primitive_projection<const N: usize>(bencher: Bencher, case: &str) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let provider = Arc::new(EmptyModelProvider);
+    let engine = runtime
+        .block_on(FhirPathEngine::new(
+            Arc::new(octofhir_fhirpath::create_function_registry()),
+            provider.clone(),
+        ))
+        .unwrap();
+    let resource = serde_json::json!({
+        "resourceType": "Patient",
+        "name": (0..N).map(|i| serde_json::json!({
+            "given": [format!("A{i}"), "B"],
+            "_given": [null, {"extension": [{"url":"example", "valueBoolean":true}]}],
+        })).collect::<Vec<_>>()
+    });
+    let context = EvaluationContext::new(
+        Collection::single(FhirPathValue::resource(resource)),
+        provider,
+        None,
+        None,
+        None,
+    );
+    let (expression, expected) = match case {
+        "materialize" => ("name.given", N * 2),
+        "name.given" => (case, N * 2),
+        "name.given.extension('example')" => (case, N),
+        "name.given.extension('absent')" => (case, 0),
+        _ => (case, 1),
+    };
+    let run = || {
+        let result = runtime
+            .block_on(engine.evaluate(black_box(expression), &context))
+            .unwrap();
+        if case == "materialize" {
+            black_box(result.value.values());
+        }
+        result
+    };
+    assert_eq!(run().value.len(), expected);
+    bencher.bench_local(run);
+}
+
 #[divan::bench]
 fn empty_collection(bencher: Bencher) {
     bencher.bench_local(|| black_box(Collection::empty()));

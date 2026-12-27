@@ -54,6 +54,7 @@ The standalone [FHIRPath CLI](crates/fhirpath-cli/README.md) supports expression
 
 **Docs**: [API Documentation](https://docs.rs/octofhir-fhirpath) | **Spec coverage**: [TEST_COVERAGE.md](TEST_COVERAGE.md) | **Benchmarks**: [benchmark.md](benchmark.md) | **CLI**: [crates/fhirpath-cli/README.md](crates/fhirpath-cli/README.md) | **License**: MIT OR Apache-2.0
 
+See [how to read primitive extensions](docs/src/content/docs/primitive-extensions.mdx) for repeating fields such as `Patient.name.given`.
 For exact source decimals, use [`Collection::from_json_str`](docs/src/content/docs/json-precision.mdx).
 Known official snapshot differences and cast compatibility are [documented separately](docs/src/content/docs/conformance-differences.mdx).
 

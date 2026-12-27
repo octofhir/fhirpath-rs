@@ -34,17 +34,57 @@ impl PendingExtensions {
 
 /// A string projection owns only references to immutable input text. Keep
 /// metadata presence separate: even an empty primitive element is observable.
-pub struct SharedString {
+pub(super) struct SharedString {
     pub text: Arc<str>,
-    pub ty: Arc<super::TypeInfo>,
-    pub has_element: bool,
+    other_type: Option<Arc<super::TypeInfo>>,
+    has_element: bool,
+}
+
+/// Most projections have a single declared type. Retain it once until
+/// materialization, with per-item overrides for heterogeneous parents.
+#[derive(Default)]
+pub struct SharedStrings {
+    common: Option<Arc<super::TypeInfo>>,
+    items: Vec<SharedString>,
+}
+
+impl SharedStrings {
+    pub(crate) fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub(crate) fn reserve_exact(&mut self, additional: usize) {
+        self.items.reserve_exact(additional);
+    }
+
+    pub(crate) fn reserve(&mut self, additional: usize) {
+        self.items.reserve(additional);
+    }
+
+    pub(crate) fn push(&mut self, text: &Arc<str>, ty: &Arc<super::TypeInfo>, has_element: bool) {
+        let common = self.common.get_or_insert_with(|| ty.clone());
+        self.items.push(SharedString {
+            text: text.clone(),
+            other_type: (!Arc::ptr_eq(common, ty)).then(|| ty.clone()),
+            has_element,
+        });
+    }
+
+    pub(crate) fn into_values(self) -> impl Iterator<Item = FhirPathValue> {
+        let common = self.common.expect("nonempty string projection");
+        self.items.into_iter().map(move |s| s.value(&common))
+    }
 }
 
 impl SharedString {
-    pub fn into_value(self) -> FhirPathValue {
+    fn value(&self, common: &Arc<super::TypeInfo>) -> FhirPathValue {
         FhirPathValue::String(
             self.text.as_ref().to_owned(),
-            self.ty,
+            self.other_type.as_ref().unwrap_or(common).clone(),
             self.has_element.then(WrappedPrimitiveElement::new),
         )
     }
@@ -52,7 +92,7 @@ impl SharedString {
 
 pub(super) enum Values {
     Owned(Vec<FhirPathValue>),
-    Strings(Vec<SharedString>),
+    Strings(SharedStrings),
 }
 
 impl Values {
@@ -66,14 +106,8 @@ impl Values {
     fn cloned_at(&self, index: usize) -> FhirPathValue {
         match self {
             Self::Owned(values) => values[index].clone(),
-            Self::Strings(strings) => {
-                let s = &strings[index];
-                FhirPathValue::String(
-                    s.text.as_ref().to_owned(),
-                    s.ty.clone(),
-                    s.has_element.then(WrappedPrimitiveElement::new),
-                )
-            }
+            Self::Strings(strings) => strings.items[index]
+                .value(strings.common.as_ref().expect("nonempty string projection")),
         }
     }
 }
@@ -87,7 +121,7 @@ impl Projection {
     fn materialize(self) -> Vec<FhirPathValue> {
         let mut values = match self.values {
             Values::Owned(values) => values,
-            Values::Strings(strings) => strings.into_iter().map(SharedString::into_value).collect(),
+            Values::Strings(strings) => strings.into_values().collect(),
         };
         for (index, nodes) in self.extensions.0 {
             if let Some(element) = values[index].primitive_slot_mut() {
@@ -127,7 +161,7 @@ impl Deferred {
     pub(super) fn with_strings<T>(&self, read: impl FnOnce(&[SharedString]) -> T) -> Option<T> {
         let guard = self.pending.try_lock().ok()?;
         match &guard.as_ref()?.values {
-            Values::Strings(strings) => Some(read(strings)),
+            Values::Strings(strings) => Some(read(&strings.items)),
             Values::Owned(_) => None,
         }
     }
@@ -188,7 +222,13 @@ impl Deferred {
             return None;
         }
         let mut result = Vec::new();
-        for (_, nodes) in &projection.extensions.0 {
+        let entries = &projection.extensions.0;
+        for (index, (_, nodes)) in entries.iter().enumerate() {
+            // Four matching siblings suggest a dense projection. Bound the
+            // reservation in case later entries carry a different URL.
+            if index == 4 && result.len() == index {
+                result.reserve_exact((entries.len() - index).min(128));
+            }
             for node in nodes.iter().filter(|n| n.is_object()) {
                 if url.is_none_or(|url| url == extension_url(node)) {
                     let node = if normalized(node) {

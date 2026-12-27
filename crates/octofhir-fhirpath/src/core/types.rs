@@ -116,7 +116,7 @@ impl Collection {
     }
 
     pub(crate) fn shared_strings(
-        strings: Vec<deferred::SharedString>,
+        strings: deferred::SharedStrings,
         extensions: PendingExtensions,
     ) -> Self {
         debug_assert!(!strings.is_empty());

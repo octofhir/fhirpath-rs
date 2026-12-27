@@ -45,6 +45,7 @@ export default defineConfig({
           items: [
             { label: 'Introduction', slug: 'index' },
             { label: 'Document functions', slug: 'document-functions' },
+            { label: 'Read primitive extensions', slug: 'primitive-extensions' },
             { label: 'JSON decimal precision', slug: 'json-precision' },
             { label: 'Conformance differences', slug: 'conformance-differences' },
           ],

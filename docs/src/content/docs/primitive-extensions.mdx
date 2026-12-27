@@ -1,0 +1,97 @@
+---
+title: Read primitive extensions
+---
+
+FHIR JSON stores metadata for a primitive in a sibling field prefixed with
+an underscore. In a repeating field, the two arrays line up by index.
+Keep the null placeholders when reading or writing JSON. In FHIRPath,
+navigate through the primitive itself.
+
+This Patient has two given names. Only the second has a flag. The example
+uses a custom extension URL and the default library features. It needs
+`serde_json` and Tokio with the `rt` and `macros` features.
+
+```rust
+use std::sync::Arc;
+use octofhir_fhirpath::{
+    Collection, EmptyModelProvider, EvaluationContext, FhirPathEngine,
+    FhirPathValue, create_function_registry,
+};
+use serde_json::json;
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> octofhir_fhirpath::Result<()> {
+    let model = Arc::new(EmptyModelProvider);
+    let engine = FhirPathEngine::new(Arc::new(create_function_registry()), model.clone()).await?;
+    let patient = FhirPathValue::resource(json!({
+        "resourceType": "Patient",
+        "name": [{
+            "given": ["Alice", "A."],
+            "_given": [null, {"extension": [{
+                "url": "https://example.org/initial",
+                "valueBoolean": true
+            }]}]
+        }]
+    }));
+    let ctx = EvaluationContext::new(Collection::single(patient), model, None, None, None);
+    let names = engine.evaluate("name.given", &ctx).await?.value;
+    assert_eq!(names.to_json_value(), json!(["Alice", "A."]));
+
+    let first = "name.given[0].extension('https://example.org/initial')";
+    assert!(engine.evaluate(first, &ctx).await?.value.is_empty());
+    let flag = "name.given[1].extension('https://example.org/initial').valueBoolean";
+    assert_eq!(engine.evaluate(flag, &ctx).await?.value.to_json_value(), json!(true));
+    Ok(())
+}
+```
+
+With multiple HumanName records, `name.given[1]` selects the second item
+across the flattened collection. Use `name.select(given[1])` for the second
+given name of each record that has one.
+
+## Check whether a value is present
+
+Suppose the only given name has a data-absent-reason extension.
+
+```json
+{
+  "resourceType": "Patient",
+  "name": [{
+    "given": [null],
+    "_given": [{
+      "extension": [{
+        "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+        "valueCode": "unknown"
+      }]
+    }]
+  }]
+}
+```
+
+| Expression | Result | What it checks |
+| --- | --- | --- |
+| `name.given.exists()` | `true` | A primitive element is present, including one with only metadata. |
+| `name.given.exists(hasValue())` | `false` | At least one primitive has a scalar value. |
+| `name.given.extension.value` | `'unknown'` | The extension carries the reason for the missing name. |
+
+For a boolean check, `exists(hasValue())` can stop at the first match.
+Use `where(hasValue())` when you need the matching values themselves.
+If most resources have many names and a value near the start,
+`name.exists(given.exists(hasValue()))` can also stop before visiting
+the remaining names. It evaluates an inner predicate for each name it
+visits, so include late matches and missing values in performance tests.
+
+## Measuring projections
+
+If you only need a count, index or extension, include that operation in
+the expression. Calling `values()` on a projected collection can materialize
+every string and its primitive metadata. The checkout includes a benchmark
+that measures both paths on one and 100 HumanName records.
+
+```sh
+cargo bench --locked -p octofhir-fhirpath --bench evaluation_hot_paths -- primitive_projection
+```
+
+The benchmark reuses a warmed engine and an empty model provider. When
+comparing results, use the same provider and include conversion to owned
+values if your application needs them.

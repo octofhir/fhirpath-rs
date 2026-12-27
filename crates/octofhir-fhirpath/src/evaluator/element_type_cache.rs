@@ -4,7 +4,7 @@ use papaya::{Equivalent, HashMap};
 use parking_lot::RwLock;
 use std::hash::{Hash, Hasher};
 use std::sync::{
-    Arc,
+    Arc, OnceLock,
     atomic::{AtomicU64, Ordering},
 };
 
@@ -53,7 +53,7 @@ impl Equivalent<ElementKey> for ElementKeyRef<'_> {
 
 #[derive(Default)]
 pub(super) struct ElementTypeCache {
-    entries: HashMap<ElementKey, (u64, Value)>,
+    entries: OnceLock<HashMap<ElementKey, (u64, Value)>>,
     generation: AtomicU64,
     // Only misses and invalidation take this lock. Never held across provider I/O.
     publication: RwLock<()>,
@@ -76,7 +76,9 @@ impl ElementTypeCache {
     pub(super) fn invalidate(&self) {
         let _guard = self.publication.write();
         self.generation.fetch_add(1, Ordering::AcqRel);
-        self.entries.pin().clear();
+        if let Some(entries) = self.entries.get() {
+            entries.pin().clear();
+        }
     }
 
     pub(super) async fn resolve_at(
@@ -108,8 +110,9 @@ impl ElementTypeCache {
             cache.pin().insert(key, value.clone());
             return Ok(value);
         }
+        let entries = self.entries.get_or_init(HashMap::new);
         let query = ElementKeyRef { parent, property };
-        if let Some((entry_generation, value)) = self.entries.pin().get(&query)
+        if let Some((entry_generation, value)) = entries.pin().get(&query)
             && *entry_generation == generation
         {
             return Ok(value.clone());
@@ -126,7 +129,7 @@ impl ElementTypeCache {
             parent: parent.clone(),
             property: property.to_owned(),
         };
-        self.entries.pin().insert(key, (generation, value.clone()));
+        entries.pin().insert(key, (generation, value.clone()));
         Ok(value)
     }
 }

@@ -84,6 +84,18 @@ impl OperationEvaluator for ContainsOperatorEvaluator {
             });
         }
 
+        // The inverse of `in` requires a singleton needle. Taking only the
+        // first item can silently drop records in StructureMap filters.
+        if right.len() > 1 {
+            return Err(crate::core::FhirPathError::evaluation_error(
+                crate::core::error_code::FP0051,
+                format!(
+                    "Right operand of 'contains' must be a single value, got {} items",
+                    right.len()
+                ),
+            ));
+        }
+
         if left.is_empty() {
             return Ok(EvaluationResult {
                 value: Collection::single(FhirPathValue::boolean(false)),
@@ -162,6 +174,30 @@ fn create_contains_metadata() -> OperatorMetadata {
 mod tests {
     use super::*;
     use crate::core::Collection;
+
+    #[tokio::test]
+    async fn contains_rejects_multiple_needles_even_if_the_first_matches() {
+        let evaluator = ContainsOperatorEvaluator::new();
+        let context = EvaluationContext::new(
+            Collection::empty(),
+            std::sync::Arc::new(crate::core::types::test_utils::create_test_model_provider()),
+            None,
+            None,
+            None,
+        );
+        for left in [
+            Collection::empty(),
+            Collection::single(FhirPathValue::integer(1)),
+        ] {
+            let right =
+                Collection::from_values(vec![FhirPathValue::integer(1), FhirPathValue::integer(2)]);
+            let err = evaluator
+                .evaluate(Collection::empty(), &context, left, right)
+                .await
+                .expect_err("multiple needles must fail");
+            assert!(err.to_string().contains("Right operand of 'contains'"));
+        }
+    }
 
     #[tokio::test]
     async fn test_contains_integer() {

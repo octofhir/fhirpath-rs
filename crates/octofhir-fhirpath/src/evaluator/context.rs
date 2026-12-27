@@ -71,6 +71,10 @@ struct LastNavigation {
     value: Option<Arc<TypeInfo>>,
 }
 
+// Each papaya map owns a reclamation domain. Most expressions need only
+// a subset of these caches. Keep initialization local to this context tree.
+type LazyMap<K, V> = LazyLock<Arc<LockFreeHashMap<K, V>>>;
+
 /// Shared state that is identical across all child/nested contexts created
 /// from the same root. Consolidating these behind a single Arc reduces clone
 /// cost from ~12 Arc increments to ~5.
@@ -82,15 +86,15 @@ struct SharedContextState {
     trace_provider: Option<SharedTraceProvider>,
     /// Set for a traced evaluation; see [`super::debug_trace`].
     debug: OnceLock<Arc<DebugRecorder>>,
-    resolution_cache: Arc<LockFreeHashMap<String, Arc<serde_json::Value>>>,
-    resolved_nodes: Arc<LockFreeHashMap<String, crate::core::node::FhirNode>>,
-    type_info_cache: Arc<LockFreeHashMap<String, Arc<TypeInfo>>>,
-    descendants_cache: Arc<LockFreeHashMap<DescendantsKey, DescendantsEntry>>,
+    resolution_cache: LazyMap<String, Arc<serde_json::Value>>,
+    resolved_nodes: LazyMap<String, crate::core::node::FhirNode>,
+    type_info_cache: LazyMap<String, Arc<TypeInfo>>,
+    descendants_cache: LazyMap<DescendantsKey, DescendantsEntry>,
     element_type_cache: Arc<ElementTypeCache>,
     schema_generation: u64,
     schema_lookup_failed: AtomicBool,
     last_navigation: OnceLock<RwLock<LastNavigation>>,
-    server_registry: Arc<LockFreeHashMap<String, Arc<dyn ServerProvider>>>,
+    server_registry: LazyMap<String, Arc<dyn ServerProvider>>,
     base_env_variables: Arc<LockFreeHashMap<String, FhirPathValue>>,
     /// Record where navigated values sit (for `pathname()`); off until an expression
     /// that calls `pathname` runs, as it costs an allocation per navigated value.
@@ -289,7 +293,12 @@ impl ScopeVariables {
     }
 }
 
-/// Helper to create dynamic-only variables (terminologies, factory, server).
+// The factory descriptor contains no resource or provider data. Construct it
+// only when an expression actually references the built-in variable.
+static FACTORY: LazyLock<FhirPathValue> =
+    LazyLock::new(crate::evaluator::factory_variable::FactoryVariable::to_fhir_path_value);
+
+/// Helper to create dynamic-only variables (terminologies, server).
 /// Base environment variables are cached in BASE_ENV_VARIABLES via LazyLock.
 fn create_dynamic_variables(
     terminology_provider: &Option<Arc<dyn TerminologyProvider>>,
@@ -306,12 +315,6 @@ fn create_dynamic_variables(
             terminologies_var.to_fhir_path_value(),
         );
     }
-
-    // Add %factory variable (always available)
-    map.insert(
-        "factory".to_string(),
-        crate::evaluator::factory_variable::FactoryVariable::to_fhir_path_value(),
-    );
 
     // Add %server variable if server provider is available
     if let Some(sp) = server_provider {
@@ -354,14 +357,15 @@ impl EvaluationContext {
         server_provider: Option<Arc<dyn ServerProvider>>,
     ) -> Self {
         // Fresh, context-local element-type cache: each root context gets its own.
-        Self::new_with_server_and_element_type_cache(
+        Self::new_with_schema_cache(
             input_collection,
             model_provider,
             terminology_provider,
             validation_provider,
             trace_provider,
             server_provider,
-            Arc::new(LockFreeHashMap::new()),
+            Arc::new(ElementTypeCache::default()),
+            0,
         )
     }
 
@@ -411,7 +415,7 @@ impl EvaluationContext {
         element_type_cache: Arc<ElementTypeCache>,
         schema_generation: u64,
     ) -> Self {
-        // Only create dynamic variables (terminologies, factory, server).
+        // Only create dynamic variables (terminologies, server).
         // Base env vars (sct, loinc, ucum, vs-*, ext-*) are in BASE_ENV_VARIABLES.
         let variables = create_dynamic_variables(&terminology_provider, &server_provider);
 
@@ -420,7 +424,7 @@ impl EvaluationContext {
         let root_resource = input_collection.first().cloned().map(Arc::new);
 
         // Initialize server registry and register default provider by its base_url
-        let server_registry = Arc::new(LockFreeHashMap::new());
+        let server_registry: LazyMap<String, Arc<dyn ServerProvider>> = LazyLock::new(Arc::default);
         if let Some(ref sp) = server_provider {
             let base = sp.base_url();
             if !base.is_empty() {
@@ -435,10 +439,10 @@ impl EvaluationContext {
             server_provider,
             trace_provider,
             debug: OnceLock::new(),
-            resolution_cache: Arc::new(LockFreeHashMap::new()),
-            resolved_nodes: Arc::new(LockFreeHashMap::new()),
-            type_info_cache: Arc::new(LockFreeHashMap::new()),
-            descendants_cache: Arc::new(LockFreeHashMap::new()),
+            resolution_cache: LazyLock::new(Arc::default),
+            resolved_nodes: LazyLock::new(Arc::default),
+            type_info_cache: LazyLock::new(Arc::default),
+            descendants_cache: LazyLock::new(Arc::default),
             element_type_cache,
             schema_generation,
             schema_lookup_failed: AtomicBool::new(false),
@@ -453,7 +457,7 @@ impl EvaluationContext {
         });
 
         Self {
-            input_collection: input_collection.clone(),
+            input_collection,
             shared,
             variables: Arc::new(RwLock::new(variables)),
             parent_context: None,
@@ -559,6 +563,12 @@ impl EvaluationContext {
             return Some(value.clone());
         }
 
+        // Resolve the default only at the root. A child must still see a
+        // caller's override in an enclosing scope.
+        if name == "factory" && self.parent_context.is_none() {
+            return Some(FACTORY.clone());
+        }
+
         // Check cached base environment variables (sct, loinc, ucum, vs-*, ext-*)
         if let Some(value) = self.shared.base_env_variables.pin().get(name) {
             return Some(value.clone());
@@ -646,13 +656,19 @@ impl EvaluationContext {
     /// Create nested context for defineVariable scoping
     /// Uses Arc to share parent context without deep cloning
     pub fn nest(&self) -> Self {
+        Arc::new(self.clone()).nest_shared()
+    }
+
+    /// A prepared constraint batch already owns its parent. Every expression
+    /// still gets fresh writable variables for defineVariable and local focus.
+    pub(super) fn nest_shared(self: Arc<Self>) -> Self {
         Self {
             input_collection: self.input_collection.clone(),
             shared: self.shared.clone(),
             variables: Arc::new(RwLock::new(ScopeVariables::default())),
-            parent_context: Some(Arc::new(self.clone())), // Arc avoids recursive deep clone
-            root_resource: self.root_resource.clone(),    // Share Arc reference
+            root_resource: self.root_resource.clone(),
             hoist_scope: self.hoist_scope.clone(),
+            parent_context: Some(self),
         }
     }
 
@@ -1047,6 +1063,34 @@ mod scope_tests {
     use super::*;
 
     #[test]
+    fn factory_default_respects_nested_overrides_and_isolated_contexts() {
+        let root = crate::testing::test_context();
+        let child = root.nest();
+        let default = child.get_variable("factory").unwrap();
+        assert!(crate::evaluator::factory_variable::is_factory_variable(
+            &default
+        ));
+        root.set_variable("factory".into(), FhirPathValue::integer(1));
+        assert_eq!(
+            child.get_variable("factory"),
+            Some(FhirPathValue::integer(1))
+        );
+        child.set_variable("factory".into(), FhirPathValue::integer(2));
+        assert_eq!(
+            child.nest().get_variable("factory"),
+            Some(FhirPathValue::integer(2))
+        );
+        assert_eq!(
+            root.get_variable("factory"),
+            Some(FhirPathValue::integer(1))
+        );
+        assert_eq!(
+            crate::testing::test_context().get_variable("factory"),
+            Some(default)
+        );
+    }
+
+    #[test]
     fn child_scopes_shadow_without_mutating_parent_or_siblings() {
         let root = crate::testing::test_context();
         root.set_variable("answer".into(), FhirPathValue::integer(1));
@@ -1141,6 +1185,29 @@ mod scope_tests {
             Some(FhirPathValue::integer(10))
         );
         assert_eq!(saved_input.first(), Some(&FhirPathValue::integer(20)));
+    }
+
+    #[test]
+    fn lazy_caches_are_shared_only_inside_one_context_tree() {
+        let root = crate::testing::test_context();
+        let other = crate::testing::test_context();
+        let child = root.create_child_context(Collection::empty());
+        assert!(std::sync::Arc::ptr_eq(
+            root.resolution_cache(),
+            child.resolution_cache()
+        ));
+        assert!(!std::sync::Arc::ptr_eq(
+            root.resolution_cache(),
+            other.resolution_cache()
+        ));
+        assert!(std::sync::Arc::ptr_eq(
+            root.server_registry(),
+            child.server_registry()
+        ));
+        assert!(!std::sync::Arc::ptr_eq(
+            root.type_info_cache(),
+            other.type_info_cache()
+        ));
     }
 
     #[test]

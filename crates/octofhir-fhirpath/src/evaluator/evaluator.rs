@@ -10,7 +10,7 @@ use super::context::EvaluationContext;
 use super::result::{EvaluationResult, EvaluationResultWithMetadata};
 use crate::ast::ExpressionNode;
 use crate::core::trace::SharedTraceProvider;
-use crate::core::types::deferred::{PendingExtensions, SharedString, parse_extensions};
+use crate::core::types::deferred::{PendingExtensions, SharedStrings, parse_extensions};
 use crate::core::{Collection, FhirPathError, FhirPathValue, ModelProvider, Result};
 use crate::evaluator::operations::union_operator::UnionOperatorEvaluator;
 use crate::evaluator::operator_registry::OperationEvaluator;
@@ -78,6 +78,12 @@ const CHOICE_TYPE_SUFFIXES: &[&str] = &[
     "UsageContext",
     "Uuid",
 ];
+
+/// The singleton type and conversion policy shared by a projection's siblings.
+struct FlattenedType {
+    info: Arc<crate::core::model_provider::TypeInfo>,
+    temporal: bool,
+}
 
 /// Main FHIRPath expression evaluator with registry-based architecture
 pub struct Evaluator {
@@ -1074,7 +1080,7 @@ impl Evaluator {
         use crate::core::node::FhirNode;
         // Keep a homogeneous prefix compact. Once an ordinary value is
         // emitted, all following values use the original ordered buffer.
-        let mut strings: Vec<SharedString> = Vec::new();
+        let mut strings = SharedStrings::default();
         let mut pending = PendingExtensions::default();
         // Check if identifier starts with capital letter (potential resource type)
         let is_resource_type_check = identifier
@@ -1175,6 +1181,9 @@ impl Evaluator {
                                     format!("Model provider error getting element type: {e}"),
                                 )
                             })?;
+                        // A new parent can declare the same property with a different
+                        // type (including a temporal primitive). Recompute lazily.
+                        flattened_type = None;
                         previous_parent = Some(type_info);
                     }
                     // Tag undeclared scalars directly even with extensions.
@@ -1205,26 +1214,19 @@ impl Evaluator {
                             ty.type_name != "Unknown" && !self.is_temporal_type(&ty.type_name)
                         })
                     {
-                        let ty = declared_element_type.clone().unwrap_or_else(|| {
-                            if crate::typing::is_primitive_type(identifier) {
-                                primitive_fallback
-                                    .get_or_insert_with(|| {
-                                        Self::primitive_fallback_type(identifier)
-                                    })
-                                    .clone()
-                            } else {
-                                octofhir_fhir_model::type_constants::STRING_TYPE.clone()
-                            }
-                        });
+                        let ty: &Arc<_> = if let Some(ty) = declared_element_type.as_ref() {
+                            ty
+                        } else if crate::typing::is_primitive_type(identifier) {
+                            primitive_fallback
+                                .get_or_insert_with(|| Self::primitive_fallback_type(identifier))
+                        } else {
+                            &octofhir_fhir_model::type_constants::STRING_TYPE
+                        };
                         let meta = json.primitive_sibling(identifier);
                         if let Some(node) = meta {
                             pending.record(start, node);
                         }
-                        strings.push(SharedString {
-                            text: text.clone(),
-                            ty,
-                            has_element: meta.is_some(),
-                        });
+                        strings.push(text, ty, meta.is_some());
                         continue;
                     }
                     if declared_element_type.is_none()
@@ -1286,16 +1288,16 @@ impl Evaluator {
                             )?;
                             result_values.push(wrapped);
                         } else {
-                            let element =
-                                Self::flattened_type(property_type_info, &mut flattened_type);
+                            let element = flattened_type
+                                .get_or_insert_with(|| self.flattened_type(property_type_info));
                             if let Some(items) = property_value.as_array() {
                                 if result_values.is_empty()
                                     && !items.is_empty()
                                     && (items.len() > 1 || input.len() > 1)
                                     && items.iter().all(|v| matches!(v, FhirNode::Str(_)))
                                     && !context.tracks_paths()
-                                    && element.type_name != "Unknown"
-                                    && !self.is_temporal_type(&element.type_name)
+                                    && element.info.type_name != "Unknown"
+                                    && !element.temporal
                                 {
                                     let metadata = json
                                         .primitive_sibling(identifier)
@@ -1313,11 +1315,7 @@ impl Evaluator {
                                             if let Some(node) = meta {
                                                 pending.record(start + index, node);
                                             }
-                                            strings.push(SharedString {
-                                                text: text.clone(),
-                                                ty: element.clone(),
-                                                has_element: meta.is_some(),
-                                            });
+                                            strings.push(text, &element.info, meta.is_some());
                                         }
                                         continue;
                                     }
@@ -1625,7 +1623,7 @@ impl Evaluator {
             }
             // A heterogeneous projection must expose a single ordered slice.
             let mut combined = Vec::with_capacity(strings.len() + result_values.len());
-            combined.extend(strings.into_iter().map(SharedString::into_value));
+            combined.extend(strings.into_values());
             combined.extend(result_values);
             result_values = smallvec::SmallVec::from_vec(combined);
         }
@@ -2187,18 +2185,8 @@ impl Evaluator {
         })
     }
 
-    fn flattened_type(
-        ty: &crate::core::model_provider::TypeInfo,
-        last: &mut Option<Arc<crate::core::model_provider::TypeInfo>>,
-    ) -> Arc<crate::core::model_provider::TypeInfo> {
+    fn flattened_type(&self, ty: &crate::core::model_provider::TypeInfo) -> FlattenedType {
         let name = ty.name.as_deref().unwrap_or(&ty.type_name);
-        if let Some(prev) = last
-            && prev.type_name == name
-            && prev.namespace == ty.namespace
-            && prev.name == ty.name
-        {
-            return prev.clone();
-        }
         let element = Arc::new(crate::core::model_provider::TypeInfo {
             type_name: name.to_owned(),
             singleton: Some(true),
@@ -2206,8 +2194,10 @@ impl Evaluator {
             name: ty.name.clone(),
             is_empty: Some(false),
         });
-        *last = Some(element.clone());
-        element
+        FlattenedType {
+            info: element,
+            temporal: self.is_temporal_type(name),
+        }
     }
 
     /// Navigate property with array flattening (following FHIRPath semantics)
@@ -2220,8 +2210,8 @@ impl Evaluator {
     ) -> Result<Vec<FhirPathValue>> {
         let mut results =
             Vec::with_capacity(property_value.as_array().map_or(1, |items| items.len()));
-        let element = Self::flattened_type(type_info, &mut None);
-        self.append_flattened(property_value, element, parent, property, None, |value| {
+        let element = self.flattened_type(type_info);
+        self.append_flattened(property_value, &element, parent, property, None, |value| {
             results.push(value)
         })?;
         Ok(results)
@@ -2230,13 +2220,15 @@ impl Evaluator {
     fn append_flattened(
         &self,
         property_value: &crate::core::node::FhirNode,
-        element_type_info: Arc<crate::core::model_provider::TypeInfo>,
+        element_type: &FlattenedType,
         parent: &crate::core::node::FhirNode,
         property: &str,
         mut pending: Option<(&mut PendingExtensions, usize)>,
         mut push: impl FnMut(FhirPathValue),
     ) -> Result<()> {
         use crate::core::node::FhirNode;
+        let element_type_info = &element_type.info;
+        let temporal = element_type.temporal;
         match property_value {
             FhirNode::Array(arr) => {
                 // Repeating FHIR primitives use parallel JSON arrays. A null in
@@ -2253,7 +2245,7 @@ impl Evaluator {
                                 Some((deferred, pos)) => deferred.record(*pos, node),
                                 None => Self::primitive_metadata(node),
                             });
-                            push(self.wrap_primitive(value, &element_type_info, element)?);
+                            push(self.wrap_primitive(value, element_type_info, element)?);
                         } else if let Some(meta) = meta {
                             push(FhirPathValue::Resource(
                                 meta.clone(),
@@ -2270,7 +2262,6 @@ impl Evaluator {
                     return Ok(());
                 }
 
-                let temporal = self.is_temporal_type(&element_type_info.type_name);
                 for element in arr.iter() {
                     let fhir_value = match element {
                         // A contained resource's children are declared on its concrete type.
@@ -2284,7 +2275,7 @@ impl Evaluator {
                             {
                                 // Convert FHIR Quantity JSON to FhirPathValue::Quantity
                                 if let Some(quantity_value) =
-                                    FhirPathValue::quantity_from_node(element, &element_type_info)
+                                    FhirPathValue::quantity_from_node(element, element_type_info)
                                 {
                                     quantity_value
                                 } else {
@@ -2314,7 +2305,7 @@ impl Evaluator {
                         _ => {
                             // Check for temporal types in arrays
                             if temporal {
-                                self.convert_temporal_value(element, &element_type_info)?
+                                self.convert_temporal_value(element, element_type_info)?
                             } else {
                                 FhirPathValue::wrap_value(
                                     crate::core::value::utils::node_to_fhirpath_value(element),
@@ -2339,7 +2330,7 @@ impl Evaluator {
                     {
                         // Convert FHIR Quantity JSON to FhirPathValue::Quantity
                         if let Some(quantity_value) =
-                            FhirPathValue::quantity_from_node(property_value, &element_type_info)
+                            FhirPathValue::quantity_from_node(property_value, element_type_info)
                         {
                             push(quantity_value);
                         } else {
@@ -2362,10 +2353,10 @@ impl Evaluator {
                     }
                 } else {
                     // Primitive values - check for temporal types first
-                    if self.is_temporal_type(&element_type_info.type_name) {
+                    if temporal {
                         // Convert temporal values to proper FhirPathValue types
                         let temporal_value =
-                            self.convert_temporal_value(property_value, &element_type_info)?;
+                            self.convert_temporal_value(property_value, element_type_info)?;
                         push(temporal_value);
                     } else {
                         // Use json conversion but wrap with correct type info

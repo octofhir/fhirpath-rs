@@ -70,7 +70,7 @@ impl ModelProvider for Provider {
         Ok(Some(result))
     }
 
-    async fn get_element_type(&self, _: &TypeInfo, _: &str) -> Result<Option<TypeInfo>> {
+    async fn get_element_type(&self, parent: &TypeInfo, _: &str) -> Result<Option<TypeInfo>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let mode = self.mode.load(Ordering::SeqCst);
         self.pause(&self.pause_element).await;
@@ -78,6 +78,13 @@ impl ModelProvider for Provider {
             0 => Ok(Some(TypeInfo::new_complex("string"))),
             1 => Ok(Some(TypeInfo::new_complex("uri"))),
             2 => Ok(None),
+            4 => Ok(Some(TypeInfo::new_complex(
+                match parent.type_name.as_str() {
+                    "Observation" => "date",
+                    "Organization" => "uri",
+                    _ => "string",
+                },
+            ))),
             _ => Err(ModelError::evaluation_error("temporary provider failure")),
         }
     }
@@ -689,6 +696,74 @@ async fn sibling_lookups_are_local_to_one_projection_and_parent_type() {
             .all(|v| v.type_info().name.as_deref() == Some("uri"))
     );
     assert_eq!(provider.calls.load(Ordering::SeqCst), 5);
+}
+
+#[tokio::test]
+async fn repeating_property_rechecks_temporal_conversion_when_parent_changes() {
+    let provider = Provider::new(4);
+    let engine = engine(provider.clone()).await;
+    let record = |kind: &str| {
+        FhirPathValue::resource(serde_json::json!({
+            "resourceType": kind, "value": ["2025-03-10", "2025-03-11"]
+        }))
+    };
+    let strings = record("Patient");
+    let context = EvaluationContext::new(
+        Collection::from_values(vec![
+            strings.clone(),
+            strings.clone(),
+            record("Observation"),
+            strings,
+        ]),
+        provider.clone(),
+        None,
+        None,
+        None,
+    );
+    let projected = engine.evaluate("value", &context).await.unwrap().value;
+    assert_eq!(projected.len(), 8);
+    for (i, item) in projected.iter().enumerate() {
+        if (4..6).contains(&i) {
+            assert!(matches!(item, FhirPathValue::Date(..)), "{item:?}");
+        } else {
+            assert!(matches!(item, FhirPathValue::String(..)), "{item:?}");
+        }
+    }
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn mixed_string_types_survive_indexing_and_materialization() {
+    let provider = Provider::new(4);
+    let engine = engine(provider.clone()).await;
+    let record = |kind: &str| {
+        FhirPathValue::resource(serde_json::json!({
+            "resourceType": kind, "value": ["https://example.org/1", "https://example.org/2"],
+            "_value": [null, {"extension": [{"url":"flag", "valueBoolean": true}]}]
+        }))
+    };
+    let patient = record("Patient");
+    let context = EvaluationContext::new(
+        Collection::from_values(vec![patient.clone(), record("Organization"), patient]),
+        provider,
+        None,
+        None,
+        None,
+    );
+    let values = engine.evaluate("value", &context).await.unwrap().value;
+    assert_eq!(values.len(), 6);
+    for (index, expected) in ["string", "string", "uri", "uri", "string", "string"]
+        .iter()
+        .enumerate()
+    {
+        let selected = values.select_at(index);
+        assert_eq!(selected[0].type_info().type_name, *expected);
+        assert_eq!(selected[0].has_primitive_extensions(), index % 2 == 1);
+    }
+    let owned = values.into_vec();
+    assert_eq!(owned[3].type_info().type_name, "uri");
+    assert!(owned[3].has_primitive_extensions());
+    assert_eq!(owned[5].type_info().type_name, "string");
 }
 
 #[tokio::test]
