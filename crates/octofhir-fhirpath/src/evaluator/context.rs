@@ -704,10 +704,20 @@ impl EvaluationContext {
         index: usize,
         total: Option<usize>,
     ) -> Self {
-        let input_collection = Collection::single(item.clone());
+        self.focused_child(Collection::single(item.clone()), Some(index), total)
+    }
+
+    /// A fresh local scope whose focus shares the input collection. Prepared
+    /// fields have no lambda index or accumulator.
+    pub(super) fn focused_child(
+        self: &Arc<Self>,
+        input_collection: Collection,
+        index: Option<usize>,
+        total: Option<usize>,
+    ) -> Self {
         let variables = ScopeVariables {
             focus: Some(input_collection.clone()),
-            index: Some(FhirPathValue::integer(index as i64)),
+            index: index.map(|i| FhirPathValue::integer(i as i64)),
             total: total.map(|size| FhirPathValue::integer(size as i64)),
             ..ScopeVariables::default()
         };

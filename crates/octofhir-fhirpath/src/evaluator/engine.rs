@@ -286,6 +286,39 @@ impl FhirPathEngine {
     }
 
     /// Prepare one immutable resource for all node-level invariant groups.
+    ///
+    /// Select each field by JSON Pointer and pass its declared FHIR type when
+    /// a JSON scalar needs type information. The empty pointer selects the root.
+    /// Start a new session for each resource. A failed invariant returns
+    /// `Ok(false)`, while expression errors are returned in the corresponding slot.
+    ///
+    /// ```
+    /// use octofhir_fhirpath::{EmptyModelProvider, FhirPathEngine, create_function_registry};
+    /// use serde_json::json;
+    /// use std::sync::Arc;
+    ///
+    /// # #[tokio::main(flavor = "current_thread")]
+    /// # async fn main() -> octofhir_fhirpath::Result<()> {
+    /// let engine = FhirPathEngine::new(
+    ///     Arc::new(create_function_registry()),
+    ///     Arc::new(EmptyModelProvider),
+    /// ).await?;
+    /// let patient = Arc::new(json!({
+    ///     "resourceType": "Patient", "id": "p1",
+    ///     "name": [{"family": "Smith"}], "birthDate": "2000-01-02"
+    /// }));
+    /// let session = engine.validation_session(patient).await?;
+    /// let checks = session.evaluate_constraints(
+    ///     "/birthDate", Some("date"), &["$this is date", "$this < @1990-01-01"]
+    /// ).await?;
+    /// assert!(matches!(checks.as_slice(), [Ok(true), Ok(false)]));
+    ///
+    /// let name = session.context_at("/name/0", Some("HumanName")).await?;
+    /// let result = engine.evaluate("family", &name).await?;
+    /// assert_eq!(result.value.to_json_value(), json!("Smith"));
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn validation_session(
         &self,
         resource: Arc<JsonValue>,

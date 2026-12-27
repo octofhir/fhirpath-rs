@@ -53,7 +53,7 @@ impl PreparedRoots {
 pub struct ValidationSession<'a> {
     engine: &'a FhirPathEngine,
     root: FhirPathValue,
-    context: EvaluationContext,
+    context: Arc<EvaluationContext>,
 }
 
 impl<'a> ValidationSession<'a> {
@@ -74,7 +74,7 @@ impl<'a> ValidationSession<'a> {
         Ok(Self {
             engine,
             root,
-            context,
+            context: Arc::new(context),
         })
     }
 
@@ -137,10 +137,7 @@ impl<'a> ValidationSession<'a> {
             )
             .await?
         };
-        let context = self.context.create_child_context(collection.clone());
-        if let Some(focus) = collection.first() {
-            context.set_this(focus.clone());
-        }
+        let context = self.context.focused_child(collection, None, None);
         context.ensure_current_schema()?;
         Ok(context)
     }
@@ -153,12 +150,12 @@ impl<'a> ValidationSession<'a> {
         type_name: Option<&str>,
         expressions: &[&str],
     ) -> Result<Vec<Result<bool>>> {
-        let context = self.context_at(pointer, type_name).await?;
+        let context = Arc::new(self.context_at(pointer, type_name).await?);
         let mut results = Vec::with_capacity(expressions.len());
         for expression in expressions {
             results.push(
                 self.engine
-                    .evaluate(expression, &context.nest())
+                    .evaluate(expression, &context.clone().nest_shared())
                     .await
                     .map(|result| result.is_constraint_satisfied()),
             );
@@ -227,6 +224,44 @@ mod tests {
                 expected.first().unwrap().type_info()
             );
         }
+    }
+
+    #[tokio::test]
+    async fn retained_field_contexts_and_constraint_scopes_are_independent() {
+        let engine = crate::testing::test_engine().await;
+        let resource = Arc::new(serde_json::json!({
+            "resourceType":"Patient", "id":"p1", "name":[{"given":["Alice","Beth"]}]
+        }));
+        let session = engine.validation_session(resource).await.unwrap();
+        let alice = session
+            .context_at("/name/0/given/0", Some("string"))
+            .await
+            .unwrap();
+        let beth = session
+            .context_at("/name/0/given/1", Some("string"))
+            .await
+            .unwrap();
+        assert_eq!(
+            alice.get_variable("$this").unwrap().to_json_value(),
+            "Alice"
+        );
+        assert_eq!(beth.get_variable("$this").unwrap().to_json_value(), "Beth");
+        alice.set_this(FhirPathValue::string("overridden"));
+        assert_eq!(beth.get_variable("$this").unwrap().to_json_value(), "Beth");
+        let checks = session
+            .evaluate_constraints(
+                "/name/0/given/0",
+                Some("string"),
+                &[
+                    "true.defineVariable('local', 1)",
+                    "true.defineVariable('local', 2)",
+                    "$this = 'Alice' and %rootResource.id = 'p1'",
+                ],
+            )
+            .await
+            .unwrap();
+        assert_eq!(checks.len(), 3);
+        assert!(checks.into_iter().all(|v| v.unwrap()));
     }
 
     #[tokio::test]
