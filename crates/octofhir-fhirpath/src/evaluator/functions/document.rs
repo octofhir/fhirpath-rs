@@ -325,6 +325,20 @@ impl Document {
             return vec![];
         }
         let owner = self.owner(section);
+        // Every relative reference in this section shares the same Composition.
+        // Avoid parsing the base for absolute and contained references.
+        let base = std::cell::LazyCell::new(|| {
+            let (comp, full_url) = owner.as_ref()?;
+            let own = format!("Composition/{}", string(comp, "id")?);
+            let base = full_url.as_deref()?.strip_suffix(&own)?;
+            (base.is_empty()
+                || url::Url::parse(base).is_ok_and(|u| {
+                    matches!(u.scheme(), "http" | "https")
+                        && u.query().is_none()
+                        && u.fragment().is_none()
+                }))
+            .then_some(base)
+        });
         let mut result = vec![];
         for reference in nodes(section, "entry") {
             let Some(reference) = string(&reference, "reference") else {
@@ -343,27 +357,14 @@ impl Document {
             }
             let reference = reference.split('#').next().unwrap_or(reference);
             if self.bundle.is_some() {
-                let key = if url::Url::parse(reference).is_ok() {
-                    Some(reference.to_string())
+                let matches = if url::Url::parse(reference).is_ok() {
+                    // Preserve the exact fullUrl spelling, even for IDNs.
+                    self.index.get(reference)
                 } else {
-                    owner.as_ref().and_then(|(comp, full_url)| {
-                        let full_url = full_url.as_deref()?;
-                        let own = format!("Composition/{}", string(comp, "id")?);
-                        let base = full_url.strip_suffix(&own)?;
-                        if base.is_empty()
-                            || url::Url::parse(base).is_ok_and(|u| {
-                                matches!(u.scheme(), "http" | "https")
-                                    && u.query().is_none()
-                                    && u.fragment().is_none()
-                            })
-                        {
-                            Some(format!("{base}{reference}"))
-                        } else {
-                            None
-                        }
-                    })
+                    base.as_ref()
+                        .and_then(|base| self.index.get(&format!("{base}{reference}")))
                 };
-                if let Some(matches) = key.as_ref().and_then(|key| self.index.get(key))
+                if let Some(matches) = matches
                     && matches.len() == 1
                 {
                     result.push(matches[0].clone());
@@ -660,5 +661,45 @@ impl ProviderPureFunctionEvaluator for DocumentFunction {
             values.push(wrap(node, name == "section", context).await?);
         }
         Ok(EvaluationResult::new(Collection::from_values(values)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn document_membership_rejects_relative_valueset_urls() {
+        let input = Collection::single(FhirPathValue::resource(serde_json::json!({
+            "resourceType": "Bundle",
+            "type": "document"
+        })));
+        let context = EvaluationContext::new(
+            input.clone(),
+            Arc::new(octofhir_fhir_model::EmptyModelProvider),
+            None,
+            None,
+            None,
+        );
+        let functions = DocumentFunction::evaluators();
+        for name in ["entryIn", "resourcesIn"] {
+            let function = functions
+                .iter()
+                .find(|f| f.metadata().name == name)
+                .unwrap();
+            let args = vec![Collection::single(FhirPathValue::string(
+                "ValueSet/relative",
+            ))];
+            let error = function
+                .evaluate(input.clone(), args, &context)
+                .await
+                .expect_err("A relative ValueSet URL must fail even on an empty bundle");
+            assert!(
+                error
+                    .to_string()
+                    .contains("ValueSet must be a canonical URL"),
+                "{name}: {error}"
+            );
+        }
     }
 }

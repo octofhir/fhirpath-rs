@@ -137,38 +137,62 @@ impl BatchFormatter {
         Ok(output)
     }
 
-    /// Format diagnostic batch for table output
+    /// Render every diagnostic with its severity, code, span and message.
+    /// Without `diagnostic-tables` the table uses tab-separated columns.
     pub fn format_table_report(
         batch: &DiagnosticBatch,
     ) -> Result<String, Box<dyn std::error::Error>> {
-        use tabled::{builder::Builder, settings::Style};
-
-        let mut rows = Builder::with_capacity(batch.diagnostics.len() + 1, 4);
-        rows.push_record(["Type", "Code", "Span", "Message"]);
-        for d in &batch.diagnostics {
-            rows.push_record([
-                match d.severity {
-                    DiagnosticSeverity::Error => "❌ ERROR".to_string(),
-                    DiagnosticSeverity::Warning => "⚠️  WARN".to_string(),
-                    DiagnosticSeverity::Hint => "💡 SUGGEST".to_string(),
-                    DiagnosticSeverity::Info => "ℹ️  NOTE".to_string(),
-                },
-                d.error_code.code_str().to_string(),
-                format!("{}..{}", d.span.start, d.span.end),
-                d.message.clone(),
-            ]);
-        }
-
-        let mut output = String::new();
-        output.push_str(&Self::format_header(&batch.statistics));
+        let mut output = Self::format_header(&batch.statistics);
         output.push('\n');
-
         if !batch.diagnostics.is_empty() {
-            let table = rows.build().with(Style::modern()).to_string();
-            output.push_str(&table);
-            output.push('\n');
-        }
+            let rows = batch.diagnostics.iter().map(|d| {
+                let severity = match d.severity {
+                    DiagnosticSeverity::Error => "❌ ERROR",
+                    DiagnosticSeverity::Warning => "⚠️  WARN",
+                    DiagnosticSeverity::Hint => "💡 SUGGEST",
+                    DiagnosticSeverity::Info => "ℹ️  NOTE",
+                };
+                [
+                    severity.to_string(),
+                    d.error_code.code_str().to_string(),
+                    format!("{}..{}", d.span.start, d.span.end),
+                    d.message.clone(),
+                ]
+            });
+            let headers = ["Type", "Code", "Span", "Message"];
+            #[cfg(feature = "diagnostic-tables")]
+            {
+                use tabled::{builder::Builder, settings::Style};
 
+                let mut table = Builder::with_capacity(batch.diagnostics.len() + 1, 4);
+                table.push_record(headers);
+                for row in rows {
+                    table.push_record(row);
+                }
+                output.push_str(&table.build().with(Style::modern()).to_string());
+                output.push('\n');
+            }
+            #[cfg(not(feature = "diagnostic-tables"))]
+            {
+                use std::fmt::Write;
+
+                writeln!(output, "{}", headers.join("\t"))?;
+                for [severity, code, span, message] in rows {
+                    // One logical row per diagnostic, even for multi-line messages.
+                    write!(output, "{severity}\t{code}\t{span}\t")?;
+                    for ch in message.chars() {
+                        match ch {
+                            '\\' => output.push_str("\\\\"),
+                            '\t' => output.push_str("\\t"),
+                            '\r' => output.push_str("\\r"),
+                            '\n' => output.push_str("\\n"),
+                            _ => output.push(ch),
+                        }
+                    }
+                    output.push('\n');
+                }
+            }
+        }
         output.push_str(&Self::format_summary(&batch.statistics));
         Ok(output)
     }
@@ -310,6 +334,23 @@ mod tests {
         let empty = MultiDiagnosticCollector::new().build_batch(0, "test".into());
         let formatted = BatchFormatter::format_table_report(&empty).unwrap();
         assert!(!formatted.contains("Message"));
+    }
+
+    #[cfg(not(feature = "diagnostic-tables"))]
+    #[test]
+    fn plain_table_preserves_diagnostics_and_escapes_field_delimiters() {
+        let mut collector = MultiDiagnosticCollector::new();
+        collector.error(FP0001, "A\tB\nC\rD\\E".into(), 0..3);
+        collector.warning(FP0153, "Unicode ⚠".into(), 5..7);
+        let batch = collector.build_batch(0, "test".into());
+        let rendered = BatchFormatter::format_table_report(&batch).unwrap();
+        assert!(rendered.contains("Type\tCode\tSpan\tMessage\n"));
+        assert!(rendered.contains("❌ ERROR\tFP0001\t0..3\tA\\tB\\nC\\rD\\\\E\n"));
+        assert!(rendered.contains("⚠️  WARN\tFP0153\t5..7\tUnicode ⚠\n"));
+        assert!(rendered.contains("Analysis failed"));
+        let json = BatchFormatter::format_json_report(&batch);
+        assert_eq!(json["success"], false);
+        assert_eq!(json["statistics"]["total"], 2);
     }
 
     #[test]

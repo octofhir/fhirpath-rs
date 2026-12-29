@@ -35,7 +35,6 @@ base64 = { workspace = true }
 chrono = { workspace = true }
 hex = { workspace = true }
 indexmap = { workspace = true, features = ["serde"] }
-log = { workspace = true }
 papaya = { workspace = true }
 octofhir-ucum = { workspace = true }
 moka = { version = "0.12", features = ["sync"] }
@@ -43,7 +42,7 @@ uuid = { workspace = true }
 tracing = { workspace = true }
 chumsky = { version = "0.14", features = ["pratt"] }
 ariadne = "0.6"
-tabled = { version = "0.22", default-features = false, features = ["std"] }
+tabled = { version = "0.22", optional = true, default-features = false, features = ["std"] }
 
 url = { workspace = true }
 parking_lot = { workspace = true }
@@ -54,7 +53,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 smallvec = { workspace = true }
 thiserror = { workspace = true }
-once_cell = { workspace = true }
 urlencoding = "2.1"
 html-escape = "0.3"
 stacker = "0.1"
@@ -64,7 +62,9 @@ async-trait = { workspace = true }
 async-recursion = "1.1"
 # VM wakers and optional WebSocket helpers; no executor/channel facade.
 futures = { package = "futures-util", version = "0.3.34", default-features = false, features = ["std", "async-await"] }
-tokio = { workspace = true, features = ["sync"] }
+# The VM only needs cancellation-aware replies. Tokio is for LSP transports.
+futures-channel = { version = "0.3", default-features = false, features = ["std"] }
+tokio = { workspace = true, optional = true, features = ["sync"] }
 
 # Optional LSP dependencies
 async-lsp = { version = "0.2", default-features = false, features = ["tracing"], optional = true }
@@ -89,7 +89,10 @@ rust_decimal_macros = "1.40"
 tokio = { workspace = true, features = ["full"] }
 
 [features]
-default = []
+default = ["diagnostic-tables"]
+# Only the decorated table renderer needs tabled. Keep all diagnostic APIs
+# and document URL checks available to no-default-features consumers.
+diagnostic-tables = ["dep:tabled"]
 mock-provider = [] # Include MockModelProvider for testing and development
 analysis = []      # Include static analysis features
 sql-on-fhir = []   # SQL on FHIR functions: getResourceKey(), getReferenceKey([type])
@@ -98,6 +101,7 @@ lsp-stdio = [
     "dep:async-lsp",
     "dep:lsp-types",
     "dep:tower",
+    "dep:tokio",
     "dep:tokio-util",
     "tokio/rt-multi-thread",
     "tokio/macros",

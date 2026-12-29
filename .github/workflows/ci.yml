@@ -116,6 +116,16 @@ jobs:
         if: matrix.os != 'windows-latest'
         run: cargo test --verbose --workspace --all-features --exclude fhirpath-dev-tools
 
+      - name: Check diagnostics and document URL validation without default features
+        if: matrix.rust == 'stable' && matrix.os == 'ubuntu-latest'
+        run: |
+          cargo test --locked -p octofhir-fhirpath --lib --no-default-features -- diagnostics::batch_formatter evaluator::functions::document evaluator::vm::tests
+          cargo tree --locked -p octofhir-fhirpath --no-default-features --edges normal,build --prefix none > engine-deps.txt
+          if grep -E '^(tokio|tabled|papergrid) v' engine-deps.txt; then
+            echo "Unexpected runtime or table renderer in the minimal engine"
+            exit 1
+          fi
+
       - name: Enforce FHIRPath specification compliance
         if: matrix.rust == 'stable' && matrix.os == 'ubuntu-latest'
         timeout-minutes: 15
@@ -315,7 +325,7 @@ jobs:
               "cargo", "tree", "--manifest-path", "tests/lsp-stdio-consumer/Cargo.toml",
               "--edges", "normal,build", "--prefix", "none", "--format", "{p}",
           ], text=True)
-          forbidden = re.findall(r"^(?:axum|tower-http|reqwest|hyper|rustls|native-tls|openssl-sys|fuzzy-matcher) v.*", graph, re.M)
+          forbidden = re.findall(r"^(?:axum|tower-http|reqwest|hyper|rustls|native-tls|openssl-sys|fuzzy-matcher|tabled|papergrid) v.*", graph, re.M)
           if forbidden:
               raise SystemExit("Unexpected stdio dependencies: " + ", ".join(forbidden))
           PY

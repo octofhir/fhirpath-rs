@@ -80,6 +80,20 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
+The engine works with an async executor of your choice. These examples use
+Tokio. The library only pulls in Tokio for the LSP transports. A custom
+provider may still require its own runtime.
+
+For a smaller dependency graph, set `default-features = false` on
+`octofhir-fhirpath`. This drops the `tabled` renderer. The public
+`BatchFormatter::format_table_report` method still returns a header, all
+diagnostics and a summary. Its rows use tab-separated fields with backslashes,
+tabs and line breaks escaped in messages. Enable the default
+`diagnostic-tables` feature to retain bordered tables.
+
+Both configurations support JSON diagnostics, invariant evaluation and HL7
+document navigation, including canonical ValueSet URL checks.
+
 ### CLI
 
 ```bash
@@ -321,7 +335,7 @@ search helpers. The normal library uses only the futures helpers needed by the V
 ```toml
 octofhir-fhirpath = "0.5.5"
 # For a stdio editor server, use this declaration instead:
-# octofhir-fhirpath = { version = "0.5.5", features = ["lsp-stdio"] }
+# octofhir-fhirpath = { version = "0.5.5", default-features = false, features = ["lsp-stdio"] }
 ```
 
 Choose one dependency declaration. The existing `lsp` feature continues to include

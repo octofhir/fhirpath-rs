@@ -10,6 +10,7 @@ use super::{
 use crate::ast::{BinaryOperator, ExpressionNode};
 use crate::core::{Collection, FhirPathError, FhirPathValue, Result};
 use futures::task::{ArcWake, AtomicWaker, waker_ref};
+use futures_channel::oneshot;
 use parking_lot::Mutex;
 use smallvec::SmallVec;
 use std::borrow::Cow;
@@ -19,7 +20,6 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
-use tokio::sync::oneshot;
 
 #[cfg(test)]
 #[path = "vm_tests.rs"]
@@ -1032,7 +1032,7 @@ pub(super) async fn run_at(
         let mut budget = 4096;
         loop {
             for request in bridge.requests.lock().drain(..) {
-                if request.reply.is_closed() {
+                if request.reply.is_canceled() {
                     continue;
                 }
                 let index = if let Some(index) = free.pop() {
@@ -1068,7 +1068,7 @@ pub(super) async fn run_at(
             if task
                 .reply
                 .as_mut()
-                .is_some_and(|reply| reply.poll_closed(&mut task_context).is_ready())
+                .is_some_and(|reply| reply.poll_canceled(&mut task_context).is_ready())
             {
                 task.stack.clear();
                 task.reply = None;

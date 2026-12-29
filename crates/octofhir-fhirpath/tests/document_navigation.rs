@@ -155,3 +155,27 @@ async fn strict_casts_are_available_without_breaking_legacy_fhir_invariants() {
         2
     );
 }
+
+#[tokio::test]
+async fn repeated_relative_entries_keep_exact_unicode_full_urls() {
+    let mut doc = bundle(
+        "Condition/a",
+        vec![
+            json!({"fullUrl":"https://bücher.example/fhir/Condition/a","resource":condition("a","x")}),
+            json!({"fullUrl":"https://bücher.example/fhir/Condition/b","resource":condition("b","x")}),
+            json!({"fullUrl":"https://xn--bcher-kva.example/fhir/Condition/a","resource":condition("other","x")}),
+        ],
+    );
+    doc["entry"][0]["fullUrl"] = json!("https://bücher.example/fhir/Composition/c");
+    doc["entry"][0]["resource"]["section"][0]["entry"] = json!([
+        {"reference":"Condition/a"},
+        {"reference":"Condition/b"},
+        {"reference":"https://xn--bcher-kva.example/fhir/Condition/a"}
+    ]);
+    assert_eq!(
+        eval(doc.clone(), ENTRIES).await,
+        vec![json!("a"), json!("b"), json!("other")]
+    );
+    doc["entry"][0]["fullUrl"] = json!("https://bücher.example/?Composition/c");
+    assert_eq!(eval(doc, ENTRIES).await, vec![json!("other")]);
+}
