@@ -1,3 +1,12 @@
+## [0.5.19](https://github.com/octofhir/fhirpath-rs/compare/v0.5.18...v0.5.19) (2026-12-29)
+
+- Make Tokio and table rendering optional, reuse document URLs and adopt FHIRSchema 0.4.5 ([e49fc66](https://github.com/octofhir/fhirpath-rs/commit/e49fc66c9e8f27e9bf6be8ee50356d2437e5dab5))
+- deps(deps): bump quick-xml from 0.42.0 to 0.43.0 ([752a415](https://github.com/octofhir/fhirpath-rs/commit/752a415bb8077c2201aeb3b0e21336468dc567a3))
+- deps(deps): bump smallvec from 1.16.4 to 1.16.7 ([6659bd8](https://github.com/octofhir/fhirpath-rs/commit/6659bd857d6205d9a60595c42d8332f698cd471d))
+- deps(deps): bump reedline from 0.53.0 to 0.54.0 ([c55b131](https://github.com/octofhir/fhirpath-rs/commit/c55b131eab7f71df8f94244dd1a35ca40bcc3802))
+- deps(deps): bump tokio from 1.54.1 to 1.55.0 ([23403c1](https://github.com/octofhir/fhirpath-rs/commit/23403c19aa0fb66f97dd53e02899730af94863dd))
+- deps(deps): bump uuid from 1.29.0 to 1.30.0 ([a4be72d](https://github.com/octofhir/fhirpath-rs/commit/a4be72d7bf9e3f6842b5d3feefde2fab9f63fa58))
+
 ## [0.5.18](https://github.com/octofhir/fhirpath-rs/compare/v0.5.17...v0.5.18) (2026-12-27)
 
 - Use FHIRSchema 0.4.4 and test recursive backbone navigation over stdio ([8c2a2ff](https://github.com/octofhir/fhirpath-rs/commit/8c2a2ff51d1393144d401d6b82a9c6dfc38400ba))
